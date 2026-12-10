@@ -1,0 +1,15 @@
+# Ambiente virtual Python
+venv/
+.venv/
+
+# Cache Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Arquivos grandes de referência (> 50 MB)
+docs/Algebra LinearStreinbruch.pdf
+
+# Arquivos do sistema / editor
+.DS_Store
+Thumbs.db

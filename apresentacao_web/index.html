@@ -1,0 +1,827 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Álgebra Linear na Robótica — Tema 14 | IFCE Maracanaú</title>
+
+  <link rel="stylesheet" href="./libs/reveal/dist/reset.css" />
+  <link rel="stylesheet" href="./libs/reveal/dist/reveal.css" />
+  <link rel="stylesheet" href="./libs/katex/dist/katex.min.css" />
+  <link rel="stylesheet" href="./css/styles.css" />
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./libs/three/build/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div class="reveal">
+    <div class="slides">
+
+      <!-- ================================================================
+           SLIDE 1: CAPA (CENA 3D HERO)
+           ================================================================ -->
+      <section id="slide-1">
+        <div class="grid-2-wide-right" style="align-items: stretch;">
+          <div class="col-stack" style="justify-content: space-between; padding: 6px 0;">
+            <div>
+              <div class="slide-kicker">Álgebra Linear • Tema 14 — Robótica e Navegação</div>
+              <h1 class="hero-title">Simulação Cinemática de um Braço Robótico Articulado</h1>
+            </div>
+
+            <div class="hero-question">
+              <strong>Pergunta Norteadora:</strong><br />
+              <em>"Como robôs representam posições, orientações e movimentos no espaço?"</em>
+            </div>
+
+            <div class="hero-meta">
+              <div><strong>Autores:</strong> Ana Marcela Lucena Pontes &amp; Artur Bezerra de Oliveira</div>
+              <div><strong>Disciplina:</strong> Álgebra Linear — Bacharelado em Ciência da Computação</div>
+              <div><strong>Professor:</strong> Prof. Diego Ponciano</div>
+              <div><strong>Modelo Implementado:</strong> $L_1 = 3.0$, $L_2 = 2.0$, base $(2.0,\, 1.0)$ em $SE(2)$</div>
+            </div>
+
+            <div class="ifce-brand">
+              <div class="ifce-logo-wrap">
+                <img src="./assets/ifce_logo.png" alt="Logo IFCE" />
+              </div>
+              <div style="font-size: 0.72em; line-height: 1.35; color: #cbd5e1;">
+                <strong>IFCE — Campus Maracanaú</strong><br />
+                Maracanaú - CE • 2026
+              </div>
+            </div>
+          </div>
+
+          <div class="scene-card">
+            <div class="scene-stage" id="stage-1">
+              <div class="scene-overlay-top">
+                <span class="scene-pill">Cena 3D Hero • Arraste para girar câmera</span>
+                <button class="ctrl-btn" data-reset-cam>Resetar Câmera</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Bem-vindos à apresentação do Tema 14 de Álgebra Linear: Robótica e Sistemas de Navegação.
+          Nosso objetivo é responder como robôs representam posições, orientações e movimentos no espaço usando vetores, matrizes ortogonais e coordenadas homogêneas.
+          À direita temos uma visualização 3D interativa do nosso manipulador de dois segmentos (L1=3, L2=2, base em (2,1)), com os eixos locais RGB (X vermelho, Y verde, Z azul) em cada junta.
+          Atalhos úteis: F para tela cheia, O para visão geral e S para estas notas.
+        </aside>
+      </section>
+
+      <!-- ================================================================
+           SLIDE 2: CONTEXTO, DoF E CINEMÁTICA
+           ================================================================ -->
+      <section id="slide-2">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Fundamentação &amp; Recorte do Problema</div>
+            <h2 class="slide-title">Contexto, Graus de Liberdade (DoF) e Cinemática</h2>
+          </div>
+          <span class="slide-badge">Estática vs. Dinâmica vs. Cinemática</span>
+        </div>
+
+        <div class="grid-2-wide-right">
+          <div class="col-stack">
+            <div class="card card-accent-cyan">
+              <h3>Automação e Indústria 4.0</h3>
+              <ul class="bullets">
+                <li><strong>Papel industrial:</strong> manipuladores executam tarefas repetitivas, perigosas ou de alta precisão.</li>
+                <li><strong>Graus de Liberdade (DoF):</strong> número de parâmetros independentes (ângulos $\theta_i$) que definem a configuração do robô.</li>
+              </ul>
+            </div>
+
+            <div class="card card-accent-violet">
+              <h3>Recorte da Mecânica: Por que Cinemática?</h3>
+              <ul class="bullets">
+                <li><strong>Estática:</strong> estuda corpos em repouso sob forças.</li>
+                <li><strong>Dinâmica:</strong> relaciona forças, massas e torques aos movimentos.</li>
+                <li><strong>Cinemática (nosso foco):</strong> descreve <strong>posição, orientação e movimento</strong> sem considerar forças ou massas.</li>
+              </ul>
+            </div>
+
+            <div class="card card-accent-emerald">
+              <h3>Resposta Panorâmica ao Tema 14</h3>
+              <ul class="bullets">
+                <li><strong>Posições:</strong> vetores coluna homogêneos $[x, y, 1]^T$.</li>
+                <li><strong>Orientações e Movimentos:</strong> matrizes ortogonais e composição em $SE(2)/SE(3)$.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="scene-card">
+            <div class="scene-stage" id="stage-2">
+              <div class="scene-overlay-top">
+                <span class="scene-pill">Juntas Rotativas (DoF)</span>
+                <button class="ctrl-btn" data-reset-cam>Resetar Câmera</button>
+              </div>
+            </div>
+            <div class="scene-controls-bar">
+              <div class="btn-group">
+                <button class="ctrl-btn active" data-dof-mode="all">Todos os DoF</button>
+                <button class="ctrl-btn" data-dof-mode="base">Base $\theta_0$ (3D)</button>
+                <button class="ctrl-btn btn-coral" data-dof-mode="shoulder">Ombro $\theta_1$</button>
+                <button class="ctrl-btn btn-violet" data-dof-mode="elbow">Cotovelo $\theta_2$</button>
+              </div>
+            </div>
+            <div id="slide2-dof-status" class="status-banner" style="margin: 0 10px 10px 10px;">
+              Manipulador articulado: juntas rotativas acopladas (2 DoF planares + giro 3D)
+            </div>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Na mecânica robótica (como apresentado em Leitzke & Pergher, 2013, e Costa, 2021), dividimos o estudo em Estática, Dinâmica e Cinemática.
+          Nosso modelo foca em Cinemática: mapear os ângulos das juntas (variáveis articulares) até a posição e orientação do efetuador final.
+          No modelo 2D implementado em Python, temos 2 graus de liberdade planares (ombro θ1 e cotovelo θ2). Aqui no 3D podemos ainda visualizar o giro da base θ0 em torno de Y, estendendo para 3 DoF.
+          Clique nos botões abaixo da cena 3D para isolar e destacar cada junta rotativa.
+        </aside>
+      </section>
+
+      <!-- ================================================================
+           SLIDE 3: REFERENCIAIS LOCAIS: ROTAÇÃO VS. TRANSLAÇÃO
+           ================================================================ -->
+      <section id="slide-3">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Sistemas de Coordenadas por Junta</div>
+            <h2 class="slide-title">Referenciais Locais: Rotação vs. Translação</h2>
+          </div>
+          <span class="slide-badge">Linear vs. Afim em $\mathbb{R}^2$</span>
+        </div>
+
+        <div class="grid-2-wide-right">
+          <div class="col-stack">
+            <div class="card card-accent-coral">
+              <h3>Um Referencial por Articulação</h3>
+              <ul class="bullets">
+                <li><strong>Global $\{0\}$:</strong> origem fixa $(0,0)$ do ambiente.</li>
+                <li><strong>Locais $\{1\}, \{2\}, \{E\}$:</strong> cada junta carrega seus próprios eixos $\color{#ef4444}{X}$, $\color{#22c55e}{Y}$, $\color{#38bdf8}{Z}$.</li>
+              </ul>
+            </div>
+
+            <div class="card card-accent-cyan">
+              <h3>Por que Rotação é Linear e Translação NÃO é?</h3>
+              <ul class="bullets">
+                <li><strong>Rotação $R(\theta)$ é linear:</strong> preserva a origem ($R(\theta)\,\mathbf{0} = \mathbf{0}$) e combinações lineares.</li>
+                <li><strong>Translação $T_t(v) = v + t$ NÃO é linear em $\mathbb{R}^2$:</strong> se $t \neq 0$, então $T_t(\mathbf{0}) = t \neq \mathbf{0}$.</li>
+              </ul>
+              <div class="math-box math-box-sm" style="margin-top: 8px;">
+                $$R(\theta)\begin{bmatrix} 0 \\ 0 \end{bmatrix} = \begin{bmatrix} 0 \\ 0 \end{bmatrix} \quad\text{vs.}\quad \begin{bmatrix} x \\ y \end{bmatrix} + \begin{bmatrix} t_x \\ t_y \end{bmatrix} \neq A_{2\times 2}\begin{bmatrix} x \\ y \end{bmatrix}$$
+              </div>
+            </div>
+          </div>
+
+          <div class="scene-card">
+            <div class="scene-stage" id="stage-3">
+              <div class="scene-overlay-top">
+                <span class="scene-pill">Eixos RGB: X Vermelho • Y Verde • Z Azul</span>
+                <button class="ctrl-btn" data-reset-cam>Resetar Câmera</button>
+              </div>
+            </div>
+            <div class="scene-controls-bar">
+              <div class="btn-group">
+                <button class="ctrl-btn btn-coral" data-frame-mode="rot">Só Rotação</button>
+                <button class="ctrl-btn btn-emerald" data-frame-mode="trans">Só Translação</button>
+                <button class="ctrl-btn active" data-frame-mode="frames">Referenciais Locais</button>
+              </div>
+            </div>
+            <div id="slide3-status" class="status-banner" style="margin: 0 10px 10px 10px;">
+              Referenciais Locais: cada junta carrega seu próprio sistema {1}, {2}, {E}
+            </div>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Um ponto central da Álgebra Linear na robótica é entender a assimetria entre rotação e translação no espaço euclidiano convencional R^2.
+          Toda transformação linear T precisa satisfazer T(0) = 0 e T(au + bv) = aT(u) + bT(v).
+          A rotação gira em torno da origem e mantém (0,0) fixo — portanto é linear e representável por uma matriz 2x2.
+          Já a translação desloca (0,0) para (tx, ty) != (0,0), violando a condição de transformação linear em R^2!
+          Use os botões [Só Rotação], [Só Translação] e [Referenciais Locais] para mostrar visualmente essa diferença aos colegas e ao professor.
+        </aside>
+      </section>
+
+      <!-- ================================================================
+           SLIDE 4: COORDENADAS HOMOGÊNEAS (3x3 e 4x4)
+           ================================================================ -->
+      <section id="slide-4">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Unificação Algébrica • Grupo Euclidiano Especial</div>
+            <h2 class="slide-title">Coordenadas Homogêneas ($3\times 3$ e $4\times 4$)</h2>
+          </div>
+          <span class="slide-badge">SE(2) e SE(3)</span>
+        </div>
+
+        <div class="grid-2">
+          <div class="card card-accent-cyan col-stack">
+            <h3>A Ideia-Chave: Componente Extra $w = 1$</h3>
+            <ul class="bullets">
+              <li>Mergulhamos $(x, y) \in \mathbb{R}^2$ no plano projetivo $\mathbf{p} = [x,\, y,\, 1]^T \in \mathbb{R}^3$.</li>
+              <li>Assim, <strong>rotação e translação</strong> viram uma única multiplicação matricial $\mathbf{p}' = M\,\mathbf{p}$.</li>
+              <li>Vetores de direção usam $w = 0$ (não sofrem translação).</li>
+            </ul>
+            <div class="math-box">
+              $$M_{3\times 3} = T(t_x, t_y)\cdot R(\theta) =
+              \begin{bmatrix}
+                \textcolor{#f87171}{\cos\theta} & \textcolor{#f87171}{-\operatorname{sen}\theta} & \textcolor{#34d399}{t_x} \\
+                \textcolor{#f87171}{\operatorname{sen}\theta} & \textcolor{#f87171}{\cos\theta} & \textcolor{#34d399}{t_y} \\
+                \textcolor{#94a3b8}{0} & \textcolor{#94a3b8}{0} & \textcolor{#94a3b8}{1}
+              \end{bmatrix}$$
+            </div>
+            <div class="block-legend">
+              <span class="block-chip"><span class="dot" style="background:#f87171;"></span> Bloco Rotação $R$</span>
+              <span class="block-chip"><span class="dot" style="background:#34d399;"></span> Coluna Translação $\mathbf{t}$</span>
+              <span class="block-chip"><span class="dot" style="background:#94a3b8;"></span> Linha Homogênea</span>
+            </div>
+          </div>
+
+          <div class="card card-accent-violet col-stack">
+            <h3>Estrutura em Blocos e Extensão 3D ($4\times 4$)</h3>
+            <ul class="bullets">
+              <li><strong>Forma compacta em blocos:</strong> permite compor cadeias longas apenas multiplicando matrizes.</li>
+              <li><strong>No espaço 3D ($SE(3)$):</strong> adicionamos a coordenada $z$, usando matrizes $4\times 4$.</li>
+            </ul>
+            <div class="math-box">
+              $$M = \begin{bmatrix} \textcolor{#f87171}{R} & \textcolor{#34d399}{\mathbf{t}} \\ \textcolor{#94a3b8}{\mathbf{0}^T} & \textcolor{#94a3b8}{1} \end{bmatrix}
+              \qquad
+              M_{4\times 4} =
+              \begin{bmatrix}
+                \textcolor{#f87171}{r_{11}} & \textcolor{#f87171}{r_{12}} & \textcolor{#f87171}{r_{13}} & \textcolor{#34d399}{t_x} \\
+                \textcolor{#f87171}{r_{21}} & \textcolor{#f87171}{r_{22}} & \textcolor{#f87171}{r_{23}} & \textcolor{#34d399}{t_y} \\
+                \textcolor{#f87171}{r_{31}} & \textcolor{#f87171}{r_{32}} & \textcolor{#f87171}{r_{33}} & \textcolor{#34d399}{t_z} \\
+                \textcolor{#94a3b8}{0} & \textcolor{#94a3b8}{0} & \textcolor{#94a3b8}{0} & \textcolor{#94a3b8}{1}
+              \end{bmatrix}$$
+            </div>
+            <div class="status-banner ok">
+              Em Python (<code>braco_robotico_2d.py</code>), cada junta opera em $SE(2)$ ($3\times 3$) com $w = 1$.
+            </div>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Para resolver o impasse de a translação não ser linear em R^2, utilizamos coordenadas homogêneas, acrescentando uma coordenada extra w = 1 ao vetor.
+          Quando multiplicamos a linha [cos θ, -sen θ, tx] pelo vetor [x, y, 1]^T, obtemos exatamente x cos θ - y sen θ + tx: o termo "1" multiplica tx e soma o deslocamento!
+          Em 2D (SE(2)), trabalhamos com matrizes 3x3 (como no nosso código Python). Em 3D (SE(3)), o mesmo princípio em blocos se estende naturalmente para matrizes 4x4, onde R é 3x3 e t é 3x1.
+        </aside>
+      </section>
+
+      <!-- ================================================================
+           SLIDE 5: ORTOGONALIDADE E MOVIMENTO RÍGIDO
+           ================================================================ -->
+      <section id="slide-5">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Isometria &amp; Preservação Estrutural</div>
+            <h2 class="slide-title">Ortogonalidade e Movimento Rígido</h2>
+          </div>
+          <span class="slide-badge">Evidência do Item 7 do Código</span>
+        </div>
+
+        <div class="grid-2-wide-right">
+          <div class="col-stack">
+            <div class="card card-accent-emerald">
+              <h3>Prova de Ortogonalidade ($R^T R = I$)</h3>
+              <div class="math-box math-box-sm">
+                $$R^T R =
+                \begin{bmatrix} \cos\theta & \operatorname{sen}\theta \\ -\operatorname{sen}\theta & \cos\theta \end{bmatrix}
+                \begin{bmatrix} \cos\theta & -\operatorname{sen}\theta \\ \operatorname{sen}\theta & \cos\theta \end{bmatrix}
+                = \begin{bmatrix} \cos^2\theta+\operatorname{sen}^2\theta & 0 \\ 0 & \operatorname{sen}^2\theta+\cos^2\theta \end{bmatrix} = I$$
+              </div>
+              <ul class="bullets" style="margin-top: 8px;">
+                <li><strong>Preservação de normas:</strong> $\|R\mathbf{v}\|^2 = \mathbf{v}^T (R^T R)\mathbf{v} = \|\mathbf{v}\|^2$.</li>
+                <li><strong>Preservação de orientação:</strong> $\det(R) = \cos^2\theta + \operatorname{sen}^2\theta = +1$ (sem reflexão nem deformação).</li>
+              </ul>
+            </div>
+
+            <div class="card card-accent-cyan">
+              <h3>Telemetria ao Vivo (Item 7 — <code>verificar_rigidez</code>)</h3>
+              <div class="telemetry-grid">
+                <div class="telemetry-item">
+                  <div class="telemetry-label">Comprimento Elo 1 ($L_1$)</div>
+                  <div class="telemetry-value c-coral" id="s5-l1">3.0000</div>
+                </div>
+                <div class="telemetry-item">
+                  <div class="telemetry-label">Comprimento Elo 2 ($L_2$)</div>
+                  <div class="telemetry-value c-violet" id="s5-l2">2.0000</div>
+                </div>
+                <div class="telemetry-item">
+                  <div class="telemetry-label">Determinante $\det(M_{\text{acum}})$</div>
+                  <div class="telemetry-value c-emerald" id="s5-det">1.0000</div>
+                </div>
+                <div class="telemetry-item">
+                  <div class="telemetry-label">Erro $\|Q^T Q - I\|$</div>
+                  <div class="telemetry-value c-cyan" id="s5-ort">1.39e-16</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="scene-card">
+            <div class="scene-stage" id="stage-5">
+              <div class="scene-overlay-top">
+                <span class="scene-pill">Isometria em SE(2): Elos rígidos durante rotação</span>
+                <button class="ctrl-btn" data-reset-cam>Resetar Câmera</button>
+              </div>
+            </div>
+            <div class="scene-controls-bar">
+              <span style="font-size:0.62em; color:#94a3b8;">Console Python: <code>Segmento 1: 1.43e-17</code> • <code>Segmento 2: 1.39e-16</code></span>
+              <button id="s5-toggle-btn" class="ctrl-btn active">Pausar Rotação</button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Por que os elos de metal do robô não esticam nem encolhem quando giramos os ângulos?
+          Porque a submatriz de rotação R pertence ao grupo ortogonal especial SO(2): sua transposta é igual à sua inversa (R^T R = I) e seu determinante vale +1.
+          Algebricamente, ||Rv||^2 = v^T R^T R v = ||v||^2, preservando comprimentos e ângulos entre vetores (movimento rígido ou isometria).
+          Na função verificar_rigidez() (item 7 do console de braco_robotico_2d.py), medimos L1 = 3.0000, L2 = 2.0000, det = 1.0000 e erro de ortogonalidade ||Q^T Q - I|| da ordem de 10^-17 e 10^-16 (apenas precisão de ponto flutuante).
+        </aside>
+      </section>
+
+      <!-- ================================================================
+           SLIDE 6: CINEMÁTICA DIRETA AO VIVO (LABORATÓRIO 3D INTERATIVO)
+           ================================================================ -->
+      <section id="slide-6">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Laboratório 3D Interativo • Composição Hierárquica</div>
+            <h2 class="slide-title">Cinemática Direta ao Vivo ($M_{\text{total}} = M_1 \cdot M_2$)</h2>
+          </div>
+          <span class="slide-badge" id="s6-end-coords">Efetuador 2D = (4.6390, 5.0532)</span>
+        </div>
+
+        <div class="grid-2-wide-right">
+          <div class="col-stack">
+            <div class="card card-accent-cyan">
+              <div class="math-box math-box-sm">
+                $$M_1 = T(2,1)R(\theta_1), \quad M_2 = T(3,0)R(\theta_2), \quad M_{\text{total}} = M_1 M_2$$
+                $$X = t_x + L_1\cos\theta_1 + L_2\cos(\theta_1+\theta_2), \quad Y = t_y + L_1\operatorname{sen}\theta_1 + L_2\operatorname{sen}(\theta_1+\theta_2)$$
+              </div>
+            </div>
+
+            <div class="card" style="display:flex; flex-direction:column; gap:10px;">
+              <div class="slider-row">
+                <div class="slider-head">
+                  <span class="c-coral">Ângulo Ombro $\theta_1$</span>
+                  <span class="slider-val" id="s6-t1-val">45.0°</span>
+                </div>
+                <input id="s6-t1" class="arm-slider coral" type="range" min="-180" max="180" step="0.5" value="45" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-head">
+                  <span class="c-violet">Ângulo Cotovelo $\theta_2$</span>
+                  <span class="slider-val" id="s6-t2-val">30.0°</span>
+                </div>
+                <input id="s6-t2" class="arm-slider violet" type="range" min="-180" max="180" step="0.5" value="30" />
+              </div>
+
+              <div class="slider-row">
+                <div class="slider-head">
+                  <span class="c-cyan">Giro 3D da Base $\theta_0$ (Eixo Vertical $Y$)</span>
+                  <span class="slider-val" id="s6-t0-val">0.0°</span>
+                </div>
+                <input id="s6-t0" class="arm-slider" type="range" min="-180" max="180" step="1" value="0" />
+              </div>
+
+              <div style="display:flex; justify-content:flex-end;">
+                <button id="s6-reset" class="ctrl-btn">Resetar (45°, 30°, 0°)</button>
+              </div>
+            </div>
+
+            <div class="matrix-panel" id="s6-matrices"></div>
+          </div>
+
+          <div class="scene-card">
+            <div class="scene-stage" id="stage-6">
+              <div class="scene-overlay-top">
+                <span class="scene-pill">Sliders atualizam matrizes e robô 3D em tempo real</span>
+                <button class="ctrl-btn" data-reset-cam>Resetar Câmera</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Aqui está nosso laboratório interativo de Cinemática Direta!
+          Na configuração padrão do código (tx=2, ty=1, L1=3, L2=2, θ1=45°, θ2=30°), M_total = M1 · M2 resulta na posição exata (4.6390, 5.0532) para o efetuador.
+          Observe as matrizes abaixo dos sliders: o bloco 2x2 em coral representa a rotação acumulada e a coluna em esmeralda mostra a translação acumulada até cada referencial.
+          Também incluímos um terceiro slider θ0 (rotação da base em torno do eixo vertical Y) para ilustrar como o modelo planar se estende naturalmente para um braço 3D no espaço.
+        </aside>
+      </section>
+
+      <!-- ================================================================
+           SLIDE 7: NÃO-COMUTATIVIDADE NA PRÁTICA
+           ================================================================ -->
+      <section id="slide-7">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Propriedade Algébrica Crítica</div>
+            <h2 class="slide-title">Não-Comutatividade na Prática ($M_1 M_2 \neq M_2 M_1$)</h2>
+          </div>
+          <span class="slide-badge">Dados Reais: $\theta_1 = 45^\circ,\; \theta_2 = 30^\circ$</span>
+        </div>
+
+        <div class="grid-2-wide-right">
+          <div class="col-stack">
+            <div class="card card-accent-cyan">
+              <h3>Ordem Correta: $M_1 \cdot M_2$ (Pai $\to$ Filho)</h3>
+              <div class="math-box math-box-sm">
+                $$M_1 M_2 = \begin{bmatrix} 0.2588 & -0.9659 & \mathbf{4.1213} \\ 0.9659 & 0.2588 & \mathbf{3.1213} \\ 0 & 0 & 1 \end{bmatrix} \Rightarrow P_{\text{final}} = \begin{bmatrix} \mathbf{4.6390} \\ \mathbf{5.0532} \\ 1 \end{bmatrix}$$
+              </div>
+              <ul class="bullets" style="margin-top: 6px;">
+                <li>Gira o Elo 2 por $\theta_2$, acopla em $(L_1,0)$ e gira tudo por $\theta_1$ na base $(2,1)$.</li>
+              </ul>
+            </div>
+
+            <div class="card card-accent-amber">
+              <h3>Ordem Invertida: $M_2 \cdot M_1$ (Quebra Física)</h3>
+              <div class="math-box math-box-sm">
+                $$M_2 M_1 = \begin{bmatrix} 0.2588 & -0.9659 & \mathbf{4.2321} \\ 0.9659 & 0.2588 & \mathbf{1.8660} \\ 0 & 0 & 1 \end{bmatrix} \Rightarrow P_{\text{inv}} = \begin{bmatrix} \mathbf{4.7497} \\ \mathbf{3.7979} \\ 1 \end{bmatrix}$$
+              </div>
+              <ul class="bullets" style="margin-top: 6px;">
+                <li><strong>Mesma rotação final ($75^\circ$), translação errada!</strong></li>
+                <li>Desacopla o Elo 2 da Junta 2, gerando erro espacial de $\Delta \approx \mathbf{1.2602}$ unidades.</li>
+              </ul>
+            </div>
+          </div>
+
+          <div class="scene-card">
+            <div class="scene-stage" id="stage-7">
+              <div class="scene-overlay-top">
+                <span class="scene-pill">Ciano: M₁·M₂ (4.64, 5.05) • Âmbar: M₂·M₁ (4.75, 3.80)</span>
+                <button class="ctrl-btn" data-reset-cam>Resetar Câmera</button>
+              </div>
+            </div>
+            <div class="scene-controls-bar">
+              <div class="btn-group">
+                <button class="ctrl-btn" data-comm-mode="correct">Ordem Correta: M₁·M₂</button>
+                <button class="ctrl-btn" data-comm-mode="inverted">Ordem Invertida: M₂·M₁</button>
+                <button class="ctrl-btn active" data-comm-mode="both">Comparar Lado a Lado</button>
+              </div>
+            </div>
+            <div id="s7-status" class="status-banner warn" style="margin: 0 10px 10px 10px;">
+              Comparação simultânea: diferença real de Δ = 1.2602 unidades!
+            </div>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Na Álgebra Linear, a multiplicação de matrizes não é comutativa, e na robótica isso tem um significado físico imediato.
+          Calculamos exatamente com o nosso script Python para θ1=45° e θ2=30°:
+          Na ordem correta M1·M2, a Junta 2 fica em (4.1213, 3.1213) e o efetuador atinge (4.6390, 5.0532).
+          Se invertermos para M2·M1, o bloco de rotação 2x2 até coincide (soma 45°+30°=75°), mas a coluna de translação vai para (4.2321, 1.8660), deslocando o efetuador para (4.7497, 3.7979) — um erro de 1,26 unidades que literalmente desconecta o antebraço do cotovelo na cena 3D!
+        </aside>
+      </section>
+
+      <!-- ================================================================
+           SLIDE 8: CINEMÁTICA INVERSA, ESPAÇO DE TRABALHO E SINGULARIDADES
+           ================================================================ -->
+      <section id="slide-8">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Lei dos Cossenos • Anel Alcançável • Jacobiano</div>
+            <h2 class="slide-title">Cinemática Inversa, Espaço de Trabalho e Singularidades</h2>
+          </div>
+          <span class="slide-badge" id="s8-coords">Alvo (5.24, 0.90) | d = 3.24</span>
+        </div>
+
+        <div class="grid-2-wide-right">
+          <div class="col-stack">
+            <div class="card card-accent-emerald">
+              <h3>Solução Analítica (Lei dos Cossenos)</h3>
+              <div class="math-box math-box-sm">
+                $$\cos\theta_2 = \frac{d^2 - L_1^2 - L_2^2}{2 L_1 L_2}, \qquad \theta_1 = \operatorname{atan2}(d_y,d_x) \mp \psi$$
+              </div>
+              <ul class="bullets" style="margin-top: 6px;">
+                <li><strong>Duas soluções ($\pm\theta_2$):</strong> "cotovelo para cima" vs. "cotovelo para baixo".</li>
+                <li><strong>Exemplo do relatório $(5.24,\, 0.90)$:</strong> $(35.4^\circ,\, -102.0^\circ)$ e $(-38.9^\circ,\, +102.0^\circ)$.</li>
+              </ul>
+            </div>
+
+            <div class="card card-accent-cyan">
+              <h3>Anel Alcançável &amp; Singularidades</h3>
+              <ul class="bullets">
+                <li><strong>Espaço de Trabalho:</strong> $|L_1 - L_2| \le d \le L_1 + L_2 \;\Rightarrow\; 1.0 \le d \le 5.0$.</li>
+                <li><strong>Fora do anel:</strong> projeta o alvo no ponto alcançável mais próximo.</li>
+                <li><strong>Singularidade ($\theta_2 = 0^\circ$ ou $180^\circ$):</strong> $|J| = L_1 L_2 |\operatorname{sen}\theta_2| = 0$ — perda de mobilidade radial.</li>
+              </ul>
+              <div class="telemetry-grid" style="margin-top: 6px;">
+                <div class="telemetry-item">
+                  <div class="telemetry-label">Ângulos IK</div>
+                  <div class="telemetry-value c-emerald" id="s8-angles">θ₁ = 35.4°, θ₂ = -102.0°</div>
+                </div>
+                <div class="telemetry-item">
+                  <div class="telemetry-label">Determinante Jacobiano</div>
+                  <div class="telemetry-value c-amber" id="s8-jac">|J| = 5.87</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="scene-card">
+            <div class="scene-stage" id="stage-8">
+              <div class="scene-overlay-top">
+                <span class="scene-pill">Clique no plano do anel para mover o alvo!</span>
+                <button class="ctrl-btn" data-reset-cam>Resetar Câmera</button>
+              </div>
+            </div>
+            <div class="scene-controls-bar" style="gap: 6px;">
+              <div class="btn-group">
+                <button class="ctrl-btn" data-ik-preset="5.24,0.90">Relatório (5.24, 0.90)</button>
+                <button class="ctrl-btn" data-ik-preset="7.6,3.4">Fora do Anel</button>
+                <button class="ctrl-btn" data-ik-preset="7.0,1.0">Sing. 0°</button>
+                <button class="ctrl-btn" data-ik-preset="3.0,1.0">Sing. 180°</button>
+              </div>
+              <div class="btn-group">
+                <button class="ctrl-btn btn-emerald active" data-ik-branch="up">Cotovelo p/ Cima</button>
+                <button class="ctrl-btn btn-violet" data-ik-branch="down">Cotovelo p/ Baixo</button>
+              </div>
+            </div>
+            <div id="s8-status" class="status-banner ok" style="margin: 0 10px 10px 10px;">
+              Alvo alcançado (Cotovelo p/ Cima)
+            </div>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Na Cinemática Inversa, partimos da coordenada desejada (x, y) e queremos descobrir os ângulos (θ1, θ2).
+          Os elos L1, L2 e a distância d até a base formam um triângulo, permitindo resolver analiticamente pela Lei dos Cossenos.
+          Como cos(θ2) = cos(-θ2), existem dois ramos simétricos: cotovelo para cima e cotovelo para baixo. Nosso código escolhe automaticamente o ramo mais próximo da configuração atual.
+          O espaço alcançável forma um anel entre |L1-L2|=1 e L1+L2=5. Nas bordas desse anel (θ2 = 0° ou 180°), o determinante do Jacobiano L1·L2·sen(θ2) zera — é uma singularidade cinemática!
+          Clique em qualquer ponto do anel na cena 3D ou use os botões de alvo e alterne entre Cotovelo p/ Cima e Cotovelo p/ Baixo.
+        </aside>
+      </section>
+
+      <!-- ================================================================
+           SLIDE 9: MATRIZ INVERSA (M^-1) E REVERSIBILIDADE GEOMÉTRICA
+           ================================================================ -->
+      <section id="slide-9">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Transformação Reversa em $SE(2)$</div>
+            <h2 class="slide-title">Matriz Inversa ($M^{-1}$) e Reversibilidade Geométrica</h2>
+          </div>
+          <span class="slide-badge">Resíduo numérico $\sim 10^{-16}$</span>
+        </div>
+
+        <div class="grid-2-wide-right">
+          <div class="col-stack">
+            <div class="card card-accent-cyan">
+              <h3>Inversa Analítica via Transposta (Sem Eliminação)</h3>
+              <div class="math-box math-box-sm">
+                $$M^{-1} = \begin{bmatrix} R^T & -R^T \mathbf{t} \\ 0 & 1 \end{bmatrix}, \qquad (M_1 M_2)^{-1} = M_2^{-1} M_1^{-1}$$
+              </div>
+              <ul class="bullets" style="margin-top: 6px;">
+                <li>Como $R$ é ortogonal ($R^{-1} = R^T$) e $\det(M)=1$, a inversa existe sempre e tem custo $O(1)$.</li>
+                <li>Desfaz as transformações na <strong>ordem reversa</strong>: primeiro $M_1^{-1}$, depois $M_2^{-1}$ (ou $T(-L_2,0)$ até $\{E\}$).</li>
+              </ul>
+            </div>
+
+            <div class="card card-accent-emerald">
+              <h3>Provas Numéricas no Código (<code>braco_robotico_2d.py</code>)</h3>
+              <div class="math-box math-box-sm">
+                $$M_{\text{total}}^{-1}\cdot P_{\text{final}} = \begin{bmatrix} 2 \\ 0 \\ 1 \end{bmatrix} \;\text{em }\{2\}, \qquad M_{\text{efet}}^{-1}\cdot P_{\text{final}} = \begin{bmatrix} 0 \\ 0 \\ 1 \end{bmatrix} \;\text{em }\{E\}$$
+              </div>
+              <div class="telemetry-grid" style="margin-top: 8px;">
+                <div class="telemetry-item">
+                  <div class="telemetry-label">$\|M_{\text{total}}^{-1} - M_2^{-1}M_1^{-1}\|$</div>
+                  <div class="telemetry-value c-cyan">4.44e-16</div>
+                </div>
+                <div class="telemetry-item">
+                  <div class="telemetry-label">$\|M_{\text{efet}}\,M_{\text{efet}}^{-1} - I\|$</div>
+                  <div class="telemetry-value c-emerald">1.09e-16 / 1.99e-15</div>
+                </div>
+              </div>
+              <div id="s9-point" class="status-banner" style="margin-top: 8px;">
+                p_global = [4.6390, 5.0532, 1]ᵀ
+              </div>
+            </div>
+          </div>
+
+          <div class="scene-card">
+            <div class="scene-stage" id="stage-9">
+              <div class="scene-overlay-top">
+                <span class="scene-pill">Transformação direta M vs. retorno M⁻¹</span>
+                <button class="ctrl-btn" data-reset-cam>Resetar Câmera</button>
+              </div>
+            </div>
+            <div class="scene-controls-bar">
+              <div class="btn-group">
+                <button class="ctrl-btn active" data-inv-dir="forward">Aplicar M → Global</button>
+                <button class="ctrl-btn btn-emerald" data-inv-dir="inverse">Aplicar M⁻¹ → Local</button>
+              </div>
+            </div>
+            <div id="s9-status" class="status-banner ok" style="margin: 0 10px 10px 10px;">
+              Aplicando M_total = M₁·M₂: [2, 0, 1]ᵀ → Global (4.6390, 5.0532)
+            </div>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Em Álgebra Linear, toda matriz invertível possui inversa única, mas em robótica (grupo SE(2)) não precisamos rodar eliminação de Gauss ou np.linalg.inv!
+          Como R é ortogonal (R^-1 = R^T), a inversa analítica de M = [R, t | 0, 1] é simplesmente [R^T, -R^T t | 0, 1].
+          Para cadeias articuladas, vale a propriedade da ordem reversa: (M1·M2)^-1 = M2^-1 · M1^-1.
+          Na nossa simulação Python, aplicamos M_total^-1 à posição global do efetuador e recuperamos [2, 0, 1]^T no referencial {2} (e [0, 0, 1]^T no referencial {E} via M_efet^-1), com resíduos numéricos de apenas 10^-16 a 10^-15!
+          Clique em [Aplicar M⁻¹ → Local] para animar esse retorno geométrico na cena 3D.
+        </aside>
+      </section>
+
+      <!-- ================================================================
+           SLIDE 10: NOSSA SIMULAÇÃO EM PYTHON E LIMITAÇÕES
+           ================================================================ -->
+      <section id="slide-10">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Implementação Computacional &amp; Evidências Reais</div>
+            <h2 class="slide-title">Nossa Simulação em Python e Limitações do Modelo</h2>
+          </div>
+          <span class="slide-badge"><code>braco_robotico_2d.py</code> (1069 linhas)</span>
+        </div>
+
+        <div class="grid-2-wide-left">
+          <div style="display:grid; grid-template-columns: 1fr 1fr; gap: 12px; min-height:0;">
+            <div class="gallery-img-wrap" data-lightbox="Simulação interativa 2D: alvo IK (5.24, 0.90), espaço de trabalho anular e sliders de θ₁/θ₂">
+              <img src="./assets/simulacao_2d_ik.png" alt="Print da simulação Matplotlib com sliders e IK" />
+              <div class="gallery-caption">Janela Matplotlib (IK em 5.24, 0.90) • Clique p/ ampliar</div>
+            </div>
+            <div class="gallery-img-wrap" data-lightbox="Execução real no terminal: matrizes M_total, M_total⁻¹, M_efet⁻¹ e resíduos de 10⁻¹⁶">
+              <img src="./assets/simulacao_2d_terminal.png" alt="Print do terminal com matrizes e resíduos" />
+              <div class="gallery-caption">Terminal + janela real (resíduos ~10⁻¹⁶) • Clique p/ ampliar</div>
+            </div>
+          </div>
+
+          <div class="col-stack">
+            <div class="card card-accent-cyan">
+              <h3>Arquitetura em Python</h3>
+              <ul class="bullets">
+                <li><strong>NumPy explícito:</strong> construção direta de $R(\theta)$, $T(t_x,t_y)$, $M_{\text{total}}$, $M^{-1}$ e verificação de rigidez.</li>
+                <li><strong>Matplotlib interativo:</strong> sliders de $\theta_1, \theta_2$, clique de Cinemática Inversa e visualização do anel $[1.0, 5.0]$.</li>
+              </ul>
+            </div>
+
+            <div class="card card-accent-amber">
+              <h3>Limitações de um Modelo Puramente Cinemático</h3>
+              <ul class="bullets">
+                <li><strong>Ambiente idealizado:</strong> desconsidera gravidade, massas/inércia e torque dos atuadores.</li>
+                <li><strong>Efeitos físicos reais:</strong> atrito nas juntas, folgas mecânicas e flexão estrutural dos elos.</li>
+                <li><strong>Solução industrial:</strong> controle dinâmico + sensores de força/torque e malha fechada (Artoni et al., 2024).</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Este slide mostra os prints reais da nossa simulação `braco_robotico_2d.py`, extraídos diretamente do nosso relatório.
+          Vocês podem clicar em qualquer uma das imagens para ampliá-la em tela cheia durante a defesa!
+          À esquerda vemos a janela interativa do Matplotlib resolvendo o alvo (5.24, 0.90) via Lei dos Cossenos, com os arcos de θ1 = 35.3° e θ2 = -102.1° e o anel do espaço de trabalho.
+          Ao centro/direita vemos a saída real do console imprimindo M_total, M_total^-1, M_efet^-1 e comprovando o retorno a [0, 0, 1]^T com erro 0.00e+00 / 9.93e-16.
+          Também destacamos as limitações discutidas na literatura (CONICT 2024): um modelo puramente cinemático ignora gravidade, atrito e deformações — em robôs reais, isso exige controle dinâmico e sensores de força/torque.
+        </aside>
+      </section>
+
+      <!-- ================================================================
+           SLIDE 11: FECHAMENTO E EXTENSÕES
+           ================================================================ -->
+      <section id="slide-11">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Síntese do Tema 14 &amp; Próximos Passos</div>
+            <h2 class="slide-title">Fechamento e Extensões da Literatura</h2>
+          </div>
+          <span class="slide-badge">Resposta ao Tema 14</span>
+        </div>
+
+        <div class="col-stack" style="flex:1; justify-content: space-between;">
+          <div class="card card-accent-cyan">
+            <h3>Como robôs representam posições, orientações e movimentos no espaço?</h3>
+            <div class="grid-3" style="margin-top: 8px;">
+              <div class="telemetry-item">
+                <div class="telemetry-label c-coral">1. Posições</div>
+                <div style="font-size:0.72em; color:#e2e8f0; margin-top:4px; line-height:1.35;">
+                  Vetores em <strong>coordenadas homogêneas</strong> $[x, y, 1]^T$ (2D) ou $[x, y, z, 1]^T$ (3D).
+                </div>
+              </div>
+              <div class="telemetry-item">
+                <div class="telemetry-label c-emerald">2. Orientações</div>
+                <div style="font-size:0.72em; color:#e2e8f0; margin-top:4px; line-height:1.35;">
+                  Matrizes <strong>ortogonais</strong> $R$ ($R^T R = I$, $\det R = +1$), garantindo movimento rígido sem deformação.
+                </div>
+              </div>
+              <div class="telemetry-item">
+                <div class="telemetry-label c-violet">3. Movimentos</div>
+                <div style="font-size:0.72em; color:#e2e8f0; margin-top:4px; line-height:1.35;">
+                  <strong>Composição não-comutativa</strong> $M_1 M_2 \cdots M_n$ em $SE(2)/SE(3)$ e reversibilidade via $M^{-1}$.
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-3">
+            <div class="card card-accent-violet">
+              <h3>Extensão 1: 3D Completo ($4\times 4$)</h3>
+              <ul class="bullets">
+                <li>Matrizes homogêneas $4\times 4$ em $SE(3)$ para manipuladores RRR tridimensionais.</li>
+                <li>Convenção de Denavit–Hartenberg ligando cada junta ao eixo seguinte (Leitzke &amp; Pergher, 2013; Artoni et al., 2024).</li>
+              </ul>
+            </div>
+
+            <div class="card card-accent-emerald">
+              <h3>Extensão 2: Autovalores ($\lambda = 1$)</h3>
+              <ul class="bullets">
+                <li>Manter a ponta do braço fixa sob rotação e translação equivale a resolver $A\mathbf{u} = \lambda \mathbf{u}$ com $\lambda = 1$.</li>
+                <li>O autovetor associado identifica o ponto fixo da transformação afim (Sampaio, 2025).</li>
+              </ul>
+            </div>
+
+            <div class="card card-accent-amber">
+              <h3>Extensão 3: Matriz Jacobiana ($J$)</h3>
+              <ul class="bullets">
+                <li>Relaciona velocidades das juntas $\dot{\mathbf{q}}$ à velocidade do efetuador: $\dot{\mathbf{x}} = J(\mathbf{q})\dot{\mathbf{q}}$.</li>
+                <li>Quando $\det(J) = 0$ ($\ker J \neq \{\mathbf{0}\}$), ocorrem singularidades e perda de mobilidade (Costa, 2021).</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Para fechar, respondemos diretamente à pergunta do Tema 14 em três pilares claros:
+          1) Posições são vetores homogêneos [x, y, 1]^T;
+          2) Orientações são matrizes ortogonais R com determinante +1, preservando comprimentos;
+          3) Movimentos são composições matriciais não-comutativas M1·M2 e reversíveis via M^-1.
+          E, a partir das fontes acadêmicas estudadas para este trabalho, deixamos três extensões naturais:
+          (1) passar do plano SE(2) 3x3 para o espaço SE(3) 4x4 com robôs RRR;
+          (2) usar autovalores λ = 1 da matriz homogênea para manter a ponta fixa sob rotação+translação simultâneas (Sampaio, 2025);
+          (3) avançar para a cinemática diferencial com a matriz Jacobiana J, mapeando velocidades e identificando singularidades quando det(J) = 0 (Costa, 2021).
+        </aside>
+      </section>
+
+      <!-- ================================================================
+           SLIDE 12: REFERÊNCIAS E NOTA DE TRANSPARÊNCIA
+           ================================================================ -->
+      <section id="slide-12">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Fontes Bibliográficas &amp; Ética Acadêmica</div>
+            <h2 class="slide-title">Referências e Nota de Transparência</h2>
+          </div>
+          <span class="slide-badge">IFCE Campus Maracanaú • 2026</span>
+        </div>
+
+        <div class="grid-2-wide-left">
+          <div class="card card-accent-cyan">
+            <h3>Referências Bibliográficas</h3>
+            <ul class="ref-list">
+              <li><strong>BOLDRINI, José Luiz et al.</strong> <em>Álgebra Linear.</em> 3ª edição. São Paulo: Harbra, 1986.</li>
+              <li><strong>IFCE Campus Maracanaú.</strong> <em>Material descritivo do Tema 14 — Álgebra Linear em robótica e sistemas de navegação.</em></li>
+              <li><strong>COSTA, Ana Laura da Silva.</strong> <em>Álgebra Linear aplicada ao controlo de um braço robótico.</em> Mestrado Integrado em Engenharia Aeroespacial, Universidade de Lisboa, 2020/2021.</li>
+              <li><strong>ARTONI, G. M.; TANGERINO, G. T.; MARCHI, R. A.</strong> <em>Conceitos e Aplicação de Álgebra Linear na Robótica.</em> 15º CONICT — IFSP, 2024.</li>
+              <li><strong>SAMPAIO, Hélio Luiz Oliveira.</strong> <em>A Álgebra Linear das Matrizes no Estudo da Dinâmica de um Braço Robótico Articulado.</em> Dissertação (PROFMAT), UFS, 2025.</li>
+              <li><strong>LEITZKE, B. S.; PERGHER, R.</strong> <em>Modelagem Matemática de Robôs através de Transformações Lineares.</em> XI ENEM, Curitiba, 2013.</li>
+            </ul>
+          </div>
+
+          <div class="col-stack">
+            <div class="card card-accent-violet">
+              <h3>Declaração de Uso de Inteligência Artificial</h3>
+              <p style="font-size: 0.72em; line-height: 1.48; color: #cbd5e1; margin: 0;">
+                Declara-se que ferramentas de Inteligência Artificial foram utilizadas como suporte acadêmico no desenvolvimento deste trabalho. Especificamente, o modelo <strong>Gemini Hydrogen xHigh</strong> foi empregado para auxiliar na construção do código-fonte da simulação gráfica, enquanto os modelos <strong>Gemini 3.1</strong> e <strong>Claude</strong> foram utilizados para revisão textual, direcionamento estrutural e esclarecimento de dúvidas teóricas.
+              </p>
+            </div>
+
+            <div class="card card-accent-emerald">
+              <h3>Apresentação Interativa Offline</h3>
+              <ul class="bullets">
+                <li>Construída com <strong>Reveal.js</strong>, <strong>Three.js</strong> (WebGL) e <strong>KaTeX</strong> empacotados localmente.</li>
+                <li>Todos os parâmetros e resultados derivam diretamente de <code>braco_robotico_2d.py</code> e do relatório do grupo.</li>
+                <li><strong>Atalhos:</strong> <code>F</code> Tela Cheia • <code>O</code> Visão Geral • <code>S</code> Notas do Apresentador • <code>?print-pdf</code> Backup PDF.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+
+        <aside class="notes">
+          Encerramos apresentando as referências reais utilizadas no relatório e na fundamentação teórica (Boldrini 3ª edição, o roteiro do Tema 14 e os quatro trabalhos acadêmicos estudados em docs/fontes/), além da declaração transparente do uso de ferramentas de Inteligência Artificial conforme registrado no relatório entregue.
+          Obrigado pela atenção! Estamos abertos às perguntas do professor e da turma.
+        </aside>
+      </section>
+
+    </div>
+  </div>
+
+  <!-- Modal Lightbox para os prints reais do Slide 10 -->
+  <div id="lightbox-modal">
+    <img id="lightbox-img" src="" alt="Ampliação da simulação" />
+    <div id="lightbox-caption"></div>
+    <span style="font-size:13px; color:#94a3b8;">Clique ou pressione ESC para fechar</span>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
