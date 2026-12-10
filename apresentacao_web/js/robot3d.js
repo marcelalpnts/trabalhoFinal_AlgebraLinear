@@ -298,14 +298,14 @@ export function createRoboticArm(options = {}) {
   const hlShoulder = makeHighlightRing(0.38, 0xf87171);
   waistGroup.add(hlShoulder);
 
-  // Triedro {1} na Junta 1
-  const triad1 = createRGBTriad(0.72, 0.02);
-  triad1.position.z = 0.25;
-  waistGroup.add(triad1);
-
   // Link 1 Group (roda por theta1 em torno de Z)
   const link1Group = new THREE.Group();
   waistGroup.add(link1Group);
+
+  // Triedro {1} na Junta 1 (acompanha a rotação theta1 de M1)
+  const triad1 = createRGBTriad(0.72, 0.02);
+  triad1.position.z = 0.25;
+  link1Group.add(triad1);
 
   // Vigas gêmeas do Elo 1 ao longo de +X (0 até L1)
   for (const zOff of [-0.11, 0.11]) {
@@ -342,13 +342,14 @@ export function createRoboticArm(options = {}) {
   const hlElbow = makeHighlightRing(0.34, 0xc084fc);
   elbowGroup.add(hlElbow);
 
-  const triad2 = createRGBTriad(0.68, 0.019);
-  triad2.position.z = 0.23;
-  elbowGroup.add(triad2);
-
   // Link 2 Group (roda por theta2 em torno de Z)
   const link2Group = new THREE.Group();
   elbowGroup.add(link2Group);
+
+  // Triedro {2} na Junta 2 (acompanha a rotação acumulada theta1 + theta2 de M1·M2)
+  const triad2 = createRGBTriad(0.68, 0.019);
+  triad2.position.z = 0.23;
+  link2Group.add(triad2);
 
   for (const zOff of [-0.085, 0.085]) {
     const beam2 = new THREE.Mesh(new THREE.BoxGeometry(L2, 0.11, 0.055), matViolet);

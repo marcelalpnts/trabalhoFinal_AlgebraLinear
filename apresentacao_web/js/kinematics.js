@@ -181,7 +181,7 @@ export function forwardKinematics(theta1Deg, theta2Deg, theta0Deg = 0.0, params 
 
 /**
  * Cinemática Inversa analítica pela Lei dos Cossenos.
- * branch: 'down' (theta2 <= 0) ou 'up' (theta2 >= 0).
+ * branch: 'up' (cotovelo para cima, theta2 <= 0) ou 'down' (cotovelo para baixo, theta2 >= 0).
  */
 export function inverseKinematics(targetX, targetY, branch = 'down', params = PARAMS_REAIS) {
   const { L1, L2, tx, ty } = params;

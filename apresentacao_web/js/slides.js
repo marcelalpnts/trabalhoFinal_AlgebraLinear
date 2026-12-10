@@ -487,6 +487,7 @@ function setupSlide7NonCommutative(sceneManager) {
           animBlend = Math.min(1.0, animBlend + dt * 1.4);
           if (mode === 'correct') {
             validArm.root.visible = true;
+            validArm.link2Group.visible = true;
             validMarker.visible = true;
             invGroup.visible = false;
             invMarker.visible = false;
@@ -494,6 +495,7 @@ function setupSlide7NonCommutative(sceneManager) {
             validArm.setPose(45 * animBlend, 30 * animBlend, 0);
           } else if (mode === 'inverted') {
             validArm.root.visible = true;
+            validArm.link2Group.visible = false;
             validArm.setPose(45, 30, 0);
             validMarker.visible = false;
             invGroup.visible = true;
@@ -503,6 +505,7 @@ function setupSlide7NonCommutative(sceneManager) {
             invMarker.scale.setScalar(pulse);
           } else {
             validArm.root.visible = true;
+            validArm.link2Group.visible = true;
             validArm.setPose(45, 30, 0);
             validMarker.visible = true;
             invGroup.visible = true;
@@ -529,11 +532,11 @@ function setupSlide8InverseKinematics(sceneManager) {
   const valJac = document.getElementById('s8-jac');
   if (!slideEl || !stageEl) return;
 
-  let targetX = 5.24;
-  let targetY = 0.90;
+  let targetX = 5.2357;
+  let targetY = 0.8977;
   let branch = 'up'; // 'up' | 'down'
-  let curT1 = 35.36, curT2 = -101.99;
-  let goalT1 = 35.36, goalT2 = -101.99;
+  let curT1 = 35.35, curT2 = -102.12;
+  let goalT1 = 35.35, goalT2 = -102.12;
   let arm, targetMesh, clampedMesh, projLine;
 
   const solveAndUpdate = () => {
@@ -548,7 +551,7 @@ function setupSlide8InverseKinematics(sceneManager) {
       valAngles.textContent = `θ₁ = ${ik.theta1.toFixed(1)}°, θ₂ = ${ik.theta2.toFixed(1)}°`;
     }
     if (valJac) {
-      valJac.textContent = `|J| = L₁L₂·sen(θ₂) = ${Math.abs(ik.jacobianDet).toFixed(2)}`;
+      valJac.textContent = `|det(J)| = L₁L₂·|sen(θ₂)| = ${Math.abs(ik.jacobianDet).toFixed(2)}`;
     }
 
     if (statusEl) {
@@ -558,7 +561,7 @@ function setupSlide8InverseKinematics(sceneManager) {
         statusEl.textContent = `Fora do anel [1.0, 5.0] → projetado em (${ik.targetReachable[0].toFixed(2)}, ${ik.targetReachable[1].toFixed(2)})`;
       } else if (ik.nearSingularity) {
         statusEl.classList.add('warn');
-        statusEl.textContent = `Fronteira de Singularidade (|J| ≈ 0): perda de grau de liberdade radial!`;
+        statusEl.textContent = `Fronteira de Singularidade (|det(J)| ≈ 0): perda de grau de liberdade radial!`;
       } else {
         statusEl.classList.add('ok');
         statusEl.textContent = `Alvo alcançado (${branch === 'up' ? 'Cotovelo p/ Cima' : 'Cotovelo p/ Baixo'})`;
@@ -639,18 +642,20 @@ function setupSlide8InverseKinematics(sceneManager) {
       projLine.visible = false;
       scene.add(projLine);
 
-      // Raycasting no clique do plano XY (ignorando arrastos de OrbitControls)
+      // Raycasting no clique do plano XY (ignorando arrastos de OrbitControls e botões internos)
       const raycaster = new THREE.Raycaster();
       const xyPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
       const hitPoint = new THREE.Vector3();
-      let downX = 0, downY = 0;
+      let downX = 0, downY = 0, downOnButton = false;
 
       stageEl.addEventListener('pointerdown', (e) => {
         downX = e.clientX;
         downY = e.clientY;
+        downOnButton = Boolean(e.target.closest('button'));
       });
 
       stageEl.addEventListener('pointerup', (e) => {
+        if (downOnButton || e.target.closest('button')) return;
         if (Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
         const rect = stageEl.getBoundingClientRect();
         const ndc = new THREE.Vector2(

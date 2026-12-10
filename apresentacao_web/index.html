@@ -315,7 +315,7 @@
                   <div class="telemetry-value c-emerald" id="s5-det">1.0000</div>
                 </div>
                 <div class="telemetry-item">
-                  <div class="telemetry-label">Erro $\|Q^T Q - I\|$</div>
+                  <div class="telemetry-label">Erro $\|R^T R - I\|$</div>
                   <div class="telemetry-value c-cyan" id="s5-ort">1.39e-16</div>
                 </div>
               </div>
@@ -497,11 +497,11 @@
             <div class="card card-accent-emerald">
               <h3>Solução Analítica (Lei dos Cossenos)</h3>
               <div class="math-box math-box-sm">
-                $$\cos\theta_2 = \frac{d^2 - L_1^2 - L_2^2}{2 L_1 L_2}, \qquad \theta_1 = \operatorname{atan2}(d_y,d_x) \mp \psi$$
+                $$\cos\theta_2 = \frac{d^2 - L_1^2 - L_2^2}{2 L_1 L_2}, \qquad \theta_1 = \operatorname{atan2}(d_y, d_x) - \operatorname{atan2}(L_2\operatorname{sen}\theta_2,\, L_1 + L_2\cos\theta_2)$$
               </div>
               <ul class="bullets" style="margin-top: 6px;">
                 <li><strong>Duas soluções ($\pm\theta_2$):</strong> "cotovelo para cima" vs. "cotovelo para baixo".</li>
-                <li><strong>Exemplo do relatório $(5.24,\, 0.90)$:</strong> $(35.4^\circ,\, -102.0^\circ)$ e $(-38.9^\circ,\, +102.0^\circ)$.</li>
+                <li><strong>Exemplo do terminal $(5.2357,\, 0.8977)$:</strong> $(35.3^\circ,\, -102.1^\circ)$ e $(-38.9^\circ,\, +102.1^\circ)$.</li>
               </ul>
             </div>
 
@@ -510,16 +510,16 @@
               <ul class="bullets">
                 <li><strong>Espaço de Trabalho:</strong> $|L_1 - L_2| \le d \le L_1 + L_2 \;\Rightarrow\; 1.0 \le d \le 5.0$.</li>
                 <li><strong>Fora do anel:</strong> projeta o alvo no ponto alcançável mais próximo.</li>
-                <li><strong>Singularidade ($\theta_2 = 0^\circ$ ou $180^\circ$):</strong> $|J| = L_1 L_2 |\operatorname{sen}\theta_2| = 0$ — perda de mobilidade radial.</li>
+                <li><strong>Singularidade ($\theta_2 = 0^\circ$ ou $180^\circ$):</strong> $|\det(J)| = L_1 L_2 |\operatorname{sen}\theta_2| = 0$ — perda de mobilidade radial.</li>
               </ul>
               <div class="telemetry-grid" style="margin-top: 6px;">
                 <div class="telemetry-item">
                   <div class="telemetry-label">Ângulos IK</div>
-                  <div class="telemetry-value c-emerald" id="s8-angles">θ₁ = 35.4°, θ₂ = -102.0°</div>
+                  <div class="telemetry-value c-emerald" id="s8-angles">θ₁ = 35.3°, θ₂ = -102.1°</div>
                 </div>
                 <div class="telemetry-item">
-                  <div class="telemetry-label">Determinante Jacobiano</div>
-                  <div class="telemetry-value c-amber" id="s8-jac">|J| = 5.87</div>
+                  <div class="telemetry-label">Módulo do Jacobiano</div>
+                  <div class="telemetry-value c-amber" id="s8-jac">|det(J)| = L₁L₂·|sen(θ₂)| = 5.87</div>
                 </div>
               </div>
             </div>
@@ -534,7 +534,7 @@
             </div>
             <div class="scene-controls-bar" style="gap: 6px;">
               <div class="btn-group">
-                <button class="ctrl-btn" data-ik-preset="5.24,0.90">Relatório (5.24, 0.90)</button>
+                <button class="ctrl-btn" data-ik-preset="5.2357,0.8977">Relatório (5.24, 0.90)</button>
                 <button class="ctrl-btn" data-ik-preset="7.6,3.4">Fora do Anel</button>
                 <button class="ctrl-btn" data-ik-preset="7.0,1.0">Sing. 0°</button>
                 <button class="ctrl-btn" data-ik-preset="3.0,1.0">Sing. 180°</button>
@@ -580,7 +580,7 @@
               </div>
               <ul class="bullets" style="margin-top: 6px;">
                 <li>Como $R$ é ortogonal ($R^{-1} = R^T$) e $\det(M)=1$, a inversa existe sempre e tem custo $O(1)$.</li>
-                <li>Desfaz as transformações na <strong>ordem reversa</strong>: primeiro $M_1^{-1}$, depois $M_2^{-1}$ (ou $T(-L_2,0)$ até $\{E\}$).</li>
+                <li>Desfaz as transformações na <strong>ordem reversa</strong>: primeiro $M_1^{-1}$, depois $M_2^{-1}$ (e por fim $T(-L_2, 0)$ até $\{E\}$).</li>
               </ul>
             </div>
 
@@ -596,7 +596,7 @@
                 </div>
                 <div class="telemetry-item">
                   <div class="telemetry-label">$\|M_{\text{efet}}\,M_{\text{efet}}^{-1} - I\|$</div>
-                  <div class="telemetry-value c-emerald">1.09e-16 / 1.99e-15</div>
+                  <div class="telemetry-value c-emerald">1.99e-15 (45°,30°) | 1.09e-16 (IK)</div>
                 </div>
               </div>
               <div id="s9-point" class="status-banner" style="margin-top: 8px;">
@@ -728,7 +728,7 @@
               <h3>Extensão 1: 3D Completo ($4\times 4$)</h3>
               <ul class="bullets">
                 <li>Matrizes homogêneas $4\times 4$ em $SE(3)$ para manipuladores RRR tridimensionais.</li>
-                <li>Convenção de Denavit–Hartenberg ligando cada junta ao eixo seguinte (Leitzke &amp; Pergher, 2013; Artoni et al., 2024).</li>
+                <li>Encadeamento de referenciais locais em 3D ligando cada junta ao eixo seguinte (Costa, 2021; Leitzke &amp; Pergher, 2013; Artoni et al., 2024).</li>
               </ul>
             </div>
 
@@ -779,7 +779,7 @@
             <h3>Referências Bibliográficas</h3>
             <ul class="ref-list">
               <li><strong>BOLDRINI, José Luiz et al.</strong> <em>Álgebra Linear.</em> 3ª edição. São Paulo: Harbra, 1986.</li>
-              <li><strong>IFCE Campus Maracanaú.</strong> <em>Material descritivo do Tema 14 — Álgebra Linear em robótica e sistemas de navegação.</em></li>
+              <li><strong>IFCE Campus Maracanaú.</strong> <em>Material descritivo do Tema 14 — Álgebra Linear em robótica e sistemas de navegação</em>, 2026.</li>
               <li><strong>COSTA, Ana Laura da Silva.</strong> <em>Álgebra Linear aplicada ao controlo de um braço robótico.</em> Mestrado Integrado em Engenharia Aeroespacial, Universidade de Lisboa, 2020/2021.</li>
               <li><strong>ARTONI, G. M.; TANGERINO, G. T.; MARCHI, R. A.</strong> <em>Conceitos e Aplicação de Álgebra Linear na Robótica.</em> 15º CONICT — IFSP, 2024.</li>
               <li><strong>SAMPAIO, Hélio Luiz Oliveira.</strong> <em>A Álgebra Linear das Matrizes no Estudo da Dinâmica de um Braço Robótico Articulado.</em> Dissertação (PROFMAT), UFS, 2025.</li>
@@ -800,7 +800,7 @@
               <ul class="bullets">
                 <li>Construída com <strong>Reveal.js</strong>, <strong>Three.js</strong> (WebGL) e <strong>KaTeX</strong> empacotados localmente.</li>
                 <li>Todos os parâmetros e resultados derivam diretamente de <code>braco_robotico_2d.py</code> e do relatório do grupo.</li>
-                <li><strong>Atalhos:</strong> <code>F</code> Tela Cheia • <code>O</code> Visão Geral • <code>S</code> Notas do Apresentador • <code>?print-pdf</code> Backup PDF.</li>
+                <li><strong>Atalhos:</strong> <code>F</code> Tela Cheia • <code>O</code> (letra O) Visão Geral • <code>S</code> Notas do Apresentador • <code>?print-pdf</code> Backup PDF.</li>
               </ul>
             </div>
           </div>
