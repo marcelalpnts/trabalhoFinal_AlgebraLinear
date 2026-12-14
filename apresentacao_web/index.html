@@ -75,6 +75,56 @@
       </section>
 
       <!-- ================================================================
+           SUMÁRIO INTERATIVO
+           ================================================================ -->
+      <section id="slide-sumario" class="toc-slide">
+        <div class="slide-header">
+          <div>
+            <div class="slide-kicker">Roteiro da apresentação</div>
+            <h2 class="slide-title">Sumário</h2>
+          </div>
+          <span class="slide-badge">6 módulos • navegue por tema</span>
+        </div>
+
+        <nav class="toc-grid" aria-label="Sumário dos módulos">
+          <a class="card card-accent-cyan toc-card" href="#/slide-2">
+            <span class="toc-number">01</span>
+            <span class="toc-title">Contextualização</span>
+            <span class="toc-description">Robótica, graus de liberdade e cinemática.</span>
+          </a>
+          <a class="card card-accent-coral toc-card" href="#/slide-3">
+            <span class="toc-number">02</span>
+            <span class="toc-title">Referenciais e transformações</span>
+            <span class="toc-description">Rotação, translação e sistemas de coordenadas.</span>
+          </a>
+          <a class="card card-accent-violet toc-card" href="#/slide-4">
+            <span class="toc-number">03</span>
+            <span class="toc-title">Fundamentação matricial</span>
+            <span class="toc-description">Coordenadas homogêneas, ortogonalidade e isometria.</span>
+          </a>
+          <a class="card card-accent-emerald toc-card" href="#/slide-6">
+            <span class="toc-number">04</span>
+            <span class="toc-title">Cinemática direta</span>
+            <span class="toc-description">Composição matricial e não comutatividade.</span>
+          </a>
+          <a class="card card-accent-amber toc-card" href="#/slide-8">
+            <span class="toc-number">05</span>
+            <span class="toc-title">Cinemática inversa</span>
+            <span class="toc-description">Espaço de trabalho, singularidades e matriz inversa.</span>
+          </a>
+          <a class="card card-accent-cyan toc-card" href="#/slide-10">
+            <span class="toc-number">06</span>
+            <span class="toc-title">Implementação e conclusão</span>
+            <span class="toc-description">Resultados, limitações, síntese e referências.</span>
+          </a>
+        </nav>
+
+        <aside class="notes">
+          Em cerca de 20 segundos, contextualize o percurso: começamos com robótica e referenciais, construímos a base matricial, aplicamos as cinemáticas direta e inversa e encerramos com implementação, resultados e limitações. Os seis módulos são atalhos clicáveis; a navegação também pode seguir normalmente com as setas do teclado.
+        </aside>
+      </section>
+
+      <!-- ================================================================
            SLIDE 2: CONTEXTO, DoF E CINEMÁTICA
            ================================================================ -->
       <section id="slide-2">
@@ -294,8 +344,8 @@
                 = \begin{bmatrix} \cos^2\theta+\operatorname{sen}^2\theta & 0 \\ 0 & \operatorname{sen}^2\theta+\cos^2\theta \end{bmatrix} = I$$
               </div>
               <ul class="bullets" style="margin-top: 8px;">
-                <li><strong>Preservação de normas:</strong> $\|R\mathbf{v}\|^2 = \mathbf{v}^T (R^T R)\mathbf{v} = \|\mathbf{v}\|^2$.</li>
-                <li><strong>Preservação de orientação:</strong> $\det(R) = \cos^2\theta + \operatorname{sen}^2\theta = +1$ (sem reflexão nem deformação).</li>
+                <li><strong>Preservação de comprimentos:</strong> decorre de $R^T R=I$ (ortogonalidade).</li>
+                <li><strong>Orientação:</strong> neste caso, $\det(R)=+1$ distingue a rotação de uma reflexão.</li>
               </ul>
             </div>
 
@@ -510,7 +560,8 @@
               <ul class="bullets">
                 <li><strong>Espaço de Trabalho:</strong> $|L_1 - L_2| \le d \le L_1 + L_2 \;\Rightarrow\; 1.0 \le d \le 5.0$.</li>
                 <li><strong>Fora do anel:</strong> projeta o alvo no ponto alcançável mais próximo.</li>
-                <li><strong>Singularidade ($\theta_2 = 0^\circ$ ou $180^\circ$):</strong> $|\det(J)| = L_1 L_2 |\operatorname{sen}\theta_2| = 0$ — perda de mobilidade radial.</li>
+                <li><strong>Jacobiana (ângulos em radianos):</strong> $J=\frac{\partial p}{\partial q}=\begin{bmatrix}-L_1\sen\theta_1-L_2\sen(\theta_1+\theta_2)&-L_2\sen(\theta_1+\theta_2)\\L_1\cos\theta_1+L_2\cos(\theta_1+\theta_2)&L_2\cos(\theta_1+\theta_2)\end{bmatrix}$.</li>
+                <li><strong>Singularidade:</strong> $\det J=L_1L_2\sen\theta_2$; para esta Jacobiana $2\times2$, $\theta_2=0$ ou $\pi$ reduz o posto a 1 e elimina uma direção cartesiana instantânea.</li>
               </ul>
               <div class="telemetry-grid" style="margin-top: 6px;">
                 <div class="telemetry-item">
@@ -554,7 +605,9 @@
           Na Cinemática Inversa, partimos da coordenada desejada (x, y) e queremos descobrir os ângulos (θ1, θ2).
           Os elos L1, L2 e a distância d até a base formam um triângulo, permitindo resolver analiticamente pela Lei dos Cossenos.
           Como cos(θ2) = cos(-θ2), existem dois ramos simétricos: cotovelo para cima e cotovelo para baixo. Nosso código escolhe automaticamente o ramo mais próximo da configuração atual.
-          O espaço alcançável forma um anel entre |L1-L2|=1 e L1+L2=5. Nas bordas desse anel (θ2 = 0° ou 180°), o determinante do Jacobiano L1·L2·sen(θ2) zera — é uma singularidade cinemática!
+          Com q=(θ1, θ2) em radianos e p=(tx+L1 cos θ1+L2 cos(θ1+θ2), ty+L1 sen θ1+L2 sen(θ1+θ2)), J=∂p/∂q tem as duas colunas dadas pelas derivadas parciais mostradas no slide. Expandindo o determinante, os termos cruzados se cancelam e resulta det(J)=L1·L2·sen(θ2).
+          Graus de liberdade são os dois ângulos independentes; posto(J) é o número de direções independentes instantaneamente alcançáveis pelo efetuador. Em θ2=0 ou π, posto(J)=1, embora as juntas continuem tendo 2 graus de liberdade. Isso é singularidade cinemática; não significa que as matrizes de transformação SE(2) sejam singulares: elas seguem invertíveis. A fórmula via determinante vale aqui porque J é quadrada 2×2.
+          O indicador ao vivo usa |sen(θ2)|<0,06 como alerta heurístico de proximidade, não como definição matemática; singularidade exata requer sen(θ2)=0.
           Clique em qualquer ponto do anel na cena 3D ou use os botões de alvo e alterne entre Cotovelo p/ Cima e Cotovelo p/ Baixo.
         </aside>
       </section>
@@ -579,8 +632,8 @@
                 $$M^{-1} = \begin{bmatrix} R^T & -R^T \mathbf{t} \\ 0 & 1 \end{bmatrix}, \qquad (M_1 M_2)^{-1} = M_2^{-1} M_1^{-1}$$
               </div>
               <ul class="bullets" style="margin-top: 6px;">
-                <li>Como $R$ é ortogonal ($R^{-1} = R^T$) e $\det(M)=1$, a inversa existe sempre e tem custo $O(1)$.</li>
-                <li>Desfaz as transformações na <strong>ordem reversa</strong>: primeiro $M_1^{-1}$, depois $M_2^{-1}$ (e por fim $T(-L_2, 0)$ até $\{E\}$).</li>
+                <li>$M\in SE(2)$ tem $R^TR=I$ e $\det R=+1$; logo $M$ é invertível e sua inversa analítica usa $R^T$.</li>
+                <li>Em $p_{global}=M_1M_2p_{local}$, a aplicação à coluna ocorre primeiro com $M_2$, depois com $M_1$. A inversa tem fatores $M_2^{-1}M_1^{-1}$, aplicados primeiro $M_1^{-1}$ e depois $M_2^{-1}$; para o referencial $\{E\}$, aplica-se ainda $T(-L_2,0)$ por último.</li>
               </ul>
             </div>
 
@@ -627,8 +680,8 @@
         <aside class="notes">
           Em Álgebra Linear, toda matriz invertível possui inversa única, mas em robótica (grupo SE(2)) não precisamos rodar eliminação de Gauss ou np.linalg.inv!
           Como R é ortogonal (R^-1 = R^T), a inversa analítica de M = [R, t | 0, 1] é simplesmente [R^T, -R^T t | 0, 1].
-          Para cadeias articuladas, vale a propriedade da ordem reversa: (M1·M2)^-1 = M2^-1 · M1^-1.
-          Na nossa simulação Python, aplicamos M_total^-1 à posição global do efetuador e recuperamos [2, 0, 1]^T no referencial {2} (e [0, 0, 1]^T no referencial {E} via M_efet^-1), com resíduos numéricos de apenas 10^-16 a 10^-15!
+          Para p_global=M1·M2·p_local, o produto escrito é M1M2, mas a multiplicação sobre a coluna aplica M2 primeiro e M1 depois. Na inversa, (M1M2)^-1=M2^-1M1^-1: lê-se a aplicação da direita para a esquerda, portanto desfaz primeiro M1 e depois M2. Para chegar à origem do efetuador, desfaz-se também o deslocamento T(L2,0), aplicando T(-L2,0) por último.
+          Na demonstração, M_total^-1 devolve [L2,0,1]^T no referencial {2}; M_efet^-1 devolve [0,0,1]^T em {E}. Os resíduos são cálculos para o cenário indicado, sujeitos a arredondamento de ponto flutuante.
           Clique em [Aplicar M⁻¹ → Local] para animar esse retorno geométrico na cena 3D.
         </aside>
       </section>
@@ -705,7 +758,7 @@
               <div class="telemetry-item">
                 <div class="telemetry-label c-coral">1. Posições</div>
                 <div style="font-size:0.72em; color:#e2e8f0; margin-top:4px; line-height:1.35;">
-                  Vetores em <strong>coordenadas homogêneas</strong> $[x, y, 1]^T$ (2D) ou $[x, y, z, 1]^T$ (3D).
+                  Pontos normalizados com $w=1$; direções com $w=0$. A matriz homogênea representa linearmente a transformação ampliada, embora uma translação não nula seja afim em $\mathbb{R}^2$.
                 </div>
               </div>
               <div class="telemetry-item">
@@ -717,7 +770,7 @@
               <div class="telemetry-item">
                 <div class="telemetry-label c-violet">3. Movimentos</div>
                 <div style="font-size:0.72em; color:#e2e8f0; margin-top:4px; line-height:1.35;">
-                  <strong>Composição não-comutativa</strong> $M_1 M_2 \cdots M_n$ em $SE(2)/SE(3)$ e reversibilidade via $M^{-1}$.
+                  Composição matricial; em geral, $M_1M_2 \ne M_2M_1$. A ordem pode importar, mas há pares que comutam.
                 </div>
               </div>
             </div>
@@ -735,8 +788,8 @@
             <div class="card card-accent-emerald">
               <h3>Extensão 2: Autovalores ($\lambda = 1$)</h3>
               <ul class="bullets">
-                <li>Manter a ponta do braço fixa sob rotação e translação equivale a resolver $A\mathbf{u} = \lambda \mathbf{u}$ com $\lambda = 1$.</li>
-                <li>O autovetor associado identifica o ponto fixo da transformação afim (Sampaio, 2025).</li>
+                <li>Um ponto homogêneo fixo satisfaz $M[x,y,1]^T=[x,y,1]^T$: o autovetor de $\lambda=1$ precisa ter $w\ne0$ para normalizar a $w=1$.</li>
+                <li>Contraexemplo: translação não nula $M=T(t_x,t_y)$ tem autovalor 1 (autovetor $[t_x,t_y,0]^T$), mas nenhum ponto cartesiano fixo. É uma extensão teórica, sem solver implementado.</li>
               </ul>
             </div>
 
@@ -744,7 +797,7 @@
               <h3>Extensão 3: Matriz Jacobiana ($J$)</h3>
               <ul class="bullets">
                 <li>Relaciona velocidades das juntas $\dot{\mathbf{q}}$ à velocidade do efetuador: $\dot{\mathbf{x}} = J(\mathbf{q})\dot{\mathbf{q}}$.</li>
-                <li>Quando $\det(J) = 0$ ($\ker J \neq \{\mathbf{0}\}$), ocorrem singularidades e perda de mobilidade (Costa, 2021).</li>
+                <li>No modelo planar, $J$ é quadrada $2\times2$: $\det J=0$ indica perda de posto e de uma direção cartesiana instantânea. Isso não torna singulares as matrizes homogêneas do braço.</li>
               </ul>
             </div>
           </div>
@@ -757,8 +810,8 @@
           3) Movimentos são composições matriciais não-comutativas M1·M2 e reversíveis via M^-1.
           E, a partir das fontes acadêmicas estudadas para este trabalho, deixamos três extensões naturais:
           (1) passar do plano SE(2) 3x3 para o espaço SE(3) 4x4 com robôs RRR;
-          (2) usar autovalores λ = 1 da matriz homogênea para manter a ponta fixa sob rotação+translação simultâneas (Sampaio, 2025);
-          (3) avançar para a cinemática diferencial com a matriz Jacobiana J, mapeando velocidades e identificando singularidades quando det(J) = 0 (Costa, 2021).
+          (2) estudar autovetores homogêneos de λ = 1 e verificar se w ≠ 0 permite representar um ponto fixo cartesiano; translação pura não nula não tem ponto fixo;
+          (3) avançar para a cinemática diferencial: para este modelo planar quadrado, det(J)=0 identifica perda de posto; em modelos retangulares, analisar o posto diretamente.
         </aside>
       </section>
 
@@ -791,7 +844,7 @@
             <div class="card card-accent-violet">
               <h3>Declaração de Uso de Inteligência Artificial</h3>
               <p style="font-size: 0.72em; line-height: 1.48; color: #cbd5e1; margin: 0;">
-                Declara-se que ferramentas de Inteligência Artificial foram utilizadas como suporte acadêmico no desenvolvimento deste trabalho. Especificamente, o modelo <strong>Gemini Hydrogen xHigh</strong> foi empregado para auxiliar na construção do código-fonte da simulação gráfica, enquanto os modelos <strong>Gemini 3.1</strong> e <strong>Claude</strong> foram utilizados para revisão textual, direcionamento estrutural e esclarecimento de dúvidas teóricas.
+                Declara-se que ferramentas de Inteligência Artificial foram utilizadas como suporte acadêmico no desenvolvimento deste trabalho. Conforme registrado no relatório, Gemini Hydrogen xHigh auxiliou na construção do código-fonte da simulação gráfica; Gemini 3.1 e Claude apoiaram a revisão textual, o direcionamento estrutural e o esclarecimento de dúvidas teóricas. O Codex foi utilizado nesta etapa para revisão, refatoração localizada e validação computacional. Os resultados e alterações devem ser conferidos pelos autores.
               </p>
             </div>
 
@@ -799,7 +852,7 @@
               <h3>Apresentação Interativa Offline</h3>
               <ul class="bullets">
                 <li>Construída com <strong>Reveal.js</strong>, <strong>Three.js</strong> (WebGL) e <strong>KaTeX</strong> empacotados localmente.</li>
-                <li>Todos os parâmetros e resultados derivam diretamente de <code>braco_robotico_2d.py</code> e do relatório do grupo.</li>
+                <li>Os indicadores interativos são calculados no navegador; números fixos identificam o cenário $(\theta_1,\theta_2)=(45^\circ,30^\circ)$ ou medições registradas nas capturas.</li>
                 <li><strong>Atalhos:</strong> <code>F</code> Tela Cheia • <code>O</code> (letra O) Visão Geral • <code>S</code> Notas do Apresentador • <code>?print-pdf</code> Backup PDF.</li>
               </ul>
             </div>
