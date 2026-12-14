@@ -559,9 +559,12 @@ function setupSlide8InverseKinematics(sceneManager) {
       if (!ik.inReach) {
         statusEl.classList.add('warn');
         statusEl.textContent = `Fora do anel [1.0, 5.0] → projetado em (${ik.targetReachable[0].toFixed(2)}, ${ik.targetReachable[1].toFixed(2)})`;
+      } else if (ik.singularExact) {
+        statusEl.classList.add('warn');
+        statusEl.textContent = 'Configuração singular: o efetuador perde uma direção cartesiana instantânea.';
       } else if (ik.nearSingularity) {
         statusEl.classList.add('warn');
-        statusEl.textContent = `Fronteira de Singularidade (|det(J)| ≈ 0): perda de grau de liberdade radial!`;
+        statusEl.textContent = 'Próximo de singularidade (critério heurístico: |sen(θ₂)| < 0,06).';
       } else {
         statusEl.classList.add('ok');
         statusEl.textContent = `Alvo alcançado (${branch === 'up' ? 'Cotovelo p/ Cima' : 'Cotovelo p/ Baixo'})`;

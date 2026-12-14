@@ -3,6 +3,10 @@
  * Espelha fielmente os parâmetros e equações de `braco_robotico_2d.py`.
  */
 
+const SE2_TOLERANCE = 1e-9;
+const IK_REACH_TOLERANCE = 1e-9;
+const ANGLE_BOUNDARY_TOLERANCE = 1e-9;
+
 export const PARAMS_REAIS = Object.freeze({
   L1: 3.0,
   L2: 2.0,
@@ -24,7 +28,7 @@ export function radToDeg(rad) {
 
 export function normalizeDeg(deg) {
   let norm = ((((deg + 180.0) % 360.0) + 360.0) % 360.0) - 180.0;
-  if (Math.abs(norm + 180.0) < 1e-9 && deg > 0) norm = 180.0;
+  if (Math.abs(norm + 180.0) < ANGLE_BOUNDARY_TOLERANCE && deg > 0) norm = 180.0;
   return Math.max(-180.0, Math.min(180.0, norm));
 }
 
@@ -92,6 +96,30 @@ export function mat3VecMul(M, v) {
  * Inversa analítica exata em SE(2): M^-1 = [ R^T, -R^T t ; 0, 1 ].
  */
 export function mat3InverseSE2(M) {
+  const tolerance = SE2_TOLERANCE;
+  if (!Array.isArray(M) || M.length !== 3 || M.some((row) => !Array.isArray(row) || row.length !== 3)) {
+    throw new RangeError('Esperada matriz 3x3 em SE(2).');
+  }
+  if (M.some((row) => row.some((value) => !Number.isFinite(value)))) {
+    throw new RangeError('A matriz em SE(2) deve conter apenas valores finitos.');
+  }
+  if (Math.abs(M[2][0]) > tolerance || Math.abs(M[2][1]) > tolerance || Math.abs(M[2][2] - 1) > tolerance) {
+    throw new RangeError('A última linha de uma matriz em SE(2) deve ser [0, 0, 1].');
+  }
+  const [[a, b], [c, d]] = M;
+  const orthoResiduals = [
+    a * a + c * c - 1,
+    a * b + c * d,
+    b * a + d * c,
+    b * b + d * d - 1,
+  ];
+  if (orthoResiduals.some((residual) => Math.abs(residual) > tolerance)) {
+    throw new RangeError('O bloco linear 2x2 não é ortogonal; matriz fora de SE(2).');
+  }
+  if (Math.abs(mat3Det2x2(M) - 1) > tolerance) {
+    throw new RangeError('O determinante do bloco de rotação em SE(2) deve ser +1.');
+  }
+
   const r00 = M[0][0], r01 = M[0][1];
   const r10 = M[1][0], r11 = M[1][1];
   const tx = M[0][2], ty = M[1][2];
@@ -185,27 +213,48 @@ export function forwardKinematics(theta1Deg, theta2Deg, theta0Deg = 0.0, params 
  */
 export function inverseKinematics(targetX, targetY, branch = 'down', params = PARAMS_REAIS) {
   const { L1, L2, tx, ty } = params;
+  if (![targetX, targetY, L1, L2, tx, ty].every(Number.isFinite)) {
+    throw new RangeError('Alvo, base e comprimentos devem conter valores finitos.');
+  }
+  if (L1 <= 0 || L2 <= 0) throw new RangeError('Os comprimentos dos segmentos devem ser positivos.');
+  if (branch !== 'up' && branch !== 'down') throw new RangeError("O ramo deve ser 'up' ou 'down'.");
+
   const dx = targetX - tx;
   const dy = targetY - ty;
   const distOrig = Math.hypot(dx, dy);
   const rMax = L1 + L2;
   const rMin = Math.abs(L1 - L2);
-  const inReach = distOrig >= rMin - 1e-9 && distOrig <= rMax + 1e-9;
+  const inReach = distOrig >= rMin - IK_REACH_TOLERANCE && distOrig <= rMax + IK_REACH_TOLERANCE;
 
-  const phi = distOrig < 1e-9 ? 0.0 : Math.atan2(dy, dx);
+  // No centro, a direção do alvo é indeterminada. Escolhemos +x; se L1=L2,
+  // há infinitas configurações e esta convenção produz (theta1, theta2)=(0°,180°).
+  const phi = distOrig === 0 ? 0.0 : Math.atan2(dy, dx);
   const d = Math.max(rMin, Math.min(rMax, distOrig));
   const clampedTarget = [tx + d * Math.cos(phi), ty + d * Math.sin(phi)];
 
-  const cosT2 = Math.max(-1.0, Math.min(1.0, (d * d - L1 * L1 - L2 * L2) / (2.0 * L1 * L2)));
-  const t2Abs = Math.acos(cosT2);
+  if (d === 0) {
+    return {
+      theta1: 0,
+      theta2: 180,
+      solUp: { theta1: 0, theta2: -180 },
+      solDown: { theta1: 0, theta2: 180 },
+      targetOriginal: [targetX, targetY],
+      targetReachable: clampedTarget,
+      inReach,
+      distOrig,
+      d,
+      jacobianDet: 0,
+      nearSingularity: true,
+      singularExact: true,
+    };
+  }
 
+  const cosT2 = Math.max(-1.0, Math.min(1.0, (d * d - L1 * L1 - L2 * L2) / (2.0 * L1 * L2)));
+  const sinT2Abs = Math.sqrt(Math.max(0, (rMax * rMax - d * d) * (d * d - rMin * rMin))) / (2 * L1 * L2);
+  const t2Abs = Math.atan2(sinT2Abs, cosT2);
   const cosPsi = Math.max(-1.0, Math.min(1.0, (L1 * L1 + d * d - L2 * L2) / (2.0 * L1 * d)));
   const psi = Math.acos(cosPsi);
 
-  // Ramo 'up' -> cotovelo positivo (+theta2_abs) ou negativo?
-  // Note: no relatório, alvo (5.24, 0.90):
-  // (35.4°, -102.0°) tem junta2 em (4.45, 2.74) [cotovelo para cima visualmente!]
-  // (-38.9°, +102.0°) tem junta2 abaixo da linha base->alvo [cotovelo para baixo visualmente!]
   const solCotoveloCima = {
     theta1: normalizeDeg(radToDeg(phi + psi)),
     theta2: normalizeDeg(radToDeg(-t2Abs)),
@@ -214,7 +263,6 @@ export function inverseKinematics(targetX, targetY, branch = 'down', params = PA
     theta1: normalizeDeg(radToDeg(phi - psi)),
     theta2: normalizeDeg(radToDeg(t2Abs)),
   };
-
   const chosen = branch === 'up' ? solCotoveloCima : solCotoveloBaixo;
   const jacobianDet = L1 * L2 * Math.sin(degToRad(chosen.theta2));
   const nearSingularity = Math.abs(Math.sin(degToRad(chosen.theta2))) < 0.06;
@@ -231,5 +279,6 @@ export function inverseKinematics(targetX, targetY, branch = 'down', params = PA
     d,
     jacobianDet,
     nearSingularity,
+    singularExact: Math.abs(jacobianDet) <= 1e-9,
   };
 }

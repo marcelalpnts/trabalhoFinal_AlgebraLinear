@@ -29,6 +29,11 @@ from matplotlib.patches import Arc, Circle, Wedge
 from matplotlib.widgets import Slider
 
 
+TOLERANCIA_SE2 = 1e-9
+TOLERANCIA_ALCANCE_IK = 1e-9
+TOLERANCIA_ANGULAR_LIMITE = 1e-9
+
+
 def criar_ponto_homogeneo(x: float, y: float) -> np.ndarray:
     """
     Cria um vetor coluna em coordenadas homogêneas para um ponto 2D (x, y).
@@ -142,12 +147,20 @@ def criar_matriz_inversa_se2(matriz: np.ndarray) -> np.ndarray:
     m = np.asarray(matriz, dtype=float)
     if m.shape != (3, 3):
         raise ValueError(f"Esperada matriz 3x3 em SE(2); recebido {m.shape}.")
-    if not np.allclose(m[2, :], [0.0, 0.0, 1.0]):
+    if not np.all(np.isfinite(m)):
+        raise ValueError("A matriz em SE(2) deve conter apenas valores finitos.")
+
+    # Entradas são convertidas para float64; 1e-9 tolera apenas o erro acumulado
+    # esperado nas composições trigonométricas deste modelo.
+    tolerancia = TOLERANCIA_SE2
+    if not np.allclose(m[2, :], [0.0, 0.0, 1.0], atol=tolerancia, rtol=0.0):
         raise ValueError("A última linha de uma matriz em SE(2) deve ser [0, 0, 1].")
 
     rot_2x2 = m[:2, :2]
-    if not np.allclose(rot_2x2.T @ rot_2x2, np.eye(2), atol=1e-6):
+    if not np.allclose(rot_2x2.T @ rot_2x2, np.eye(2), atol=tolerancia, rtol=0.0):
         raise ValueError("O bloco linear 2x2 não é ortogonal; matriz fora de SE(2).")
+    if not np.isclose(np.linalg.det(rot_2x2), 1.0, atol=tolerancia, rtol=0.0):
+        raise ValueError("O determinante do bloco de rotação em SE(2) deve ser +1.")
 
     rot_transposta = rot_2x2.T
     translacao = m[:2, 2:3]
@@ -235,12 +248,16 @@ def calcular_cinematica_direta(
     """
     if not segmentos:
         raise ValueError("A cadeia cinemática deve possuir ao menos um segmento.")
+    if not np.all(np.isfinite([tx_base, ty_base])):
+        raise ValueError("A posição da base deve conter valores finitos.")
 
     estados: list[EstadoSegmento] = []
     matriz_acumulada = np.eye(3, dtype=float)
     offset_x, offset_y = tx_base, ty_base
 
     for seg in segmentos:
+        if not np.isfinite(seg.comprimento) or not np.isfinite(seg.angulo_graus):
+            raise ValueError(f"Comprimento e ângulo de '{seg.nome}' devem ser finitos.")
         if seg.comprimento <= 0.0:
             raise ValueError(
                 f"O comprimento de '{seg.nome}' deve ser positivo; recebido {seg.comprimento}."
@@ -283,7 +300,7 @@ def calcular_cinematica_direta(
 def _normalizar_angulo_graus(angulo: float) -> float:
     """Normaliza um ângulo em graus para o intervalo [-180, 180]."""
     normalizado = ((angulo + 180.0) % 360.0) - 180.0
-    if np.isclose(normalizado, -180.0) and angulo > 0.0:
+    if abs(normalizado + 180.0) < TOLERANCIA_ANGULAR_LIMITE and angulo > 0.0:
         return 180.0
     return float(np.clip(normalizado, -180.0, 180.0))
 
@@ -332,8 +349,15 @@ def calcular_cinematica_inversa(
     Entre os dois ramos válidos, escolhe-se o mais próximo da configuração articular
     atual para evitar inversões bruscas de cotovelo durante cliques contínuos.
     """
+    valores = (alvo_x, alvo_y, comprimento_1, comprimento_2, tx_base, ty_base)
+    if not np.all(np.isfinite(valores)):
+        raise ValueError("Alvo, base e comprimentos devem conter valores finitos.")
     if comprimento_1 <= 0.0 or comprimento_2 <= 0.0:
         raise ValueError("Os comprimentos dos segmentos devem ser positivos.")
+    if angulo_1_atual_graus is not None and not np.isfinite(angulo_1_atual_graus):
+        raise ValueError("O ângulo atual da primeira junta deve ser finito.")
+    if angulo_2_atual_graus is not None and not np.isfinite(angulo_2_atual_graus):
+        raise ValueError("O ângulo atual da segunda junta deve ser finito.")
 
     dx = alvo_x - tx_base
     dy = alvo_y - ty_base
@@ -341,9 +365,13 @@ def calcular_cinematica_inversa(
 
     alcance_max = comprimento_1 + comprimento_2
     alcance_min = abs(comprimento_1 - comprimento_2)
-    dentro_alcance = (alcance_min - 1e-9) <= distancia_original <= (alcance_max + 1e-9)
+    dentro_alcance = (
+        alcance_min - TOLERANCIA_ALCANCE_IK
+        <= distancia_original
+        <= alcance_max + TOLERANCIA_ALCANCE_IK
+    )
 
-    if np.isclose(distancia_original, 0.0):
+    if distancia_original == 0.0:
         phi = np.deg2rad(angulo_1_atual_graus if angulo_1_atual_graus is not None else 0.0)
     else:
         phi = float(np.arctan2(dy, dx))
@@ -355,7 +383,7 @@ def calcular_cinematica_inversa(
     )
 
     # Caso degenerado: L_1 == L_2 e alvo exatamente sobre a base (d == 0).
-    if np.isclose(d, 0.0):
+    if d == 0.0:
         theta1_deg = _normalizar_angulo_graus(float(np.rad2deg(phi)))
         return ResultadoCinematicaInversa(
             angulo_1_graus=theta1_deg,
@@ -371,7 +399,12 @@ def calcular_cinematica_inversa(
         -1.0,
         1.0,
     )
-    theta2_abs = float(np.arccos(cos_theta2))
+    # atan2 do seno obtido pela fórmula de Heron evita o cancelamento de
+    # arccos próximo das configurações totalmente estendida ou dobrada.
+    seno_theta2_abs = np.sqrt(
+        max(0.0, (alcance_max**2 - d**2) * (d**2 - alcance_min**2))
+    ) / (2.0 * comprimento_1 * comprimento_2)
+    theta2_abs = float(np.arctan2(seno_theta2_abs, cos_theta2))
 
     cos_psi = np.clip(
         (comprimento_1**2 + d**2 - comprimento_2**2) / (2.0 * comprimento_1 * d),

@@ -1,0 +1,7 @@
+cenario,alvo_original_x,alvo_original_y,alvo_alcancavel_x,alvo_alcancavel_y,theta1_graus,theta2_graus,ramo,posicao_efetuador_x,posicao_efetuador_y,erro_ik_projetado_norma2,distancia_alvo_original_projecao,det_jacobiana,singular_exata,resultado
+alvo_duas_solucoes,5.2357,0.8977,5.2357,0.8977,-38.96936278517151,102.12127894152309,cotovelo_para_baixo,5.235699999999999,0.8977000000000013,1.5100665727558131e-15,0.0,5.866231917570612,False,APROVADO
+fronteira_externa,7.0,1.0,7.0,1.0,0.0,0.0,cotovelo_para_baixo,7.0,1.0,0.0,0.0,0.0,True,APROVADO
+fronteira_interna,3.0,1.0,3.0,1.0,0.0,180.0,cotovelo_para_baixo,3.0,1.0000000000000002,2.220446049250313e-16,0.0,7.347880794884119e-16,True,APROVADO
+fora_externo_projetado,8.0,1.0,7.0,1.0,0.0,0.0,cotovelo_para_baixo,7.0,1.0,0.0,1.0,0.0,True,APROVADO
+fora_interno_projetado,2.5,1.0,3.0,1.0,0.0,180.0,cotovelo_para_baixo,3.0,1.0000000000000002,2.220446049250313e-16,0.5,7.347880794884119e-16,True,APROVADO
+centro_anel_interno,2.0,1.0,3.0,1.0,0.0,180.0,cotovelo_para_baixo,3.0,1.0000000000000002,2.220446049250313e-16,1.0,7.347880794884119e-16,True,APROVADO
