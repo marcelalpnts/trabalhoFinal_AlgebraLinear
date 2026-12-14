@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from '../libs/three/examples/jsm/controls/OrbitControls.js';
+import { WORKSPACE_LAYER } from './robot3d.js';
 
 export class SceneManager {
   constructor() {
@@ -10,6 +11,7 @@ export class SceneManager {
       powerPreference: 'high-performance',
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.autoClear = false;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.1;
@@ -117,7 +119,7 @@ export class SceneManager {
       entry.camera.updateProjectionMatrix();
       entry.onEnter?.();
       entry.onUpdate?.(0.016, 0.5);
-      this.renderer.render(entry.scene, entry.camera);
+      this._renderScene(entry.scene, entry.camera);
       const img = document.createElement('img');
       img.className = 'pdf-snapshot';
       img.alt = 'Render 3D do manipulador';
@@ -135,6 +137,16 @@ export class SceneManager {
     this.renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+  }
+
+  _renderScene(scene, camera) {
+    this.renderer.clear();
+    camera.layers.set(WORKSPACE_LAYER);
+    this.renderer.render(scene, camera);
+
+    this.renderer.clearDepth();
+    camera.layers.set(0);
+    this.renderer.render(scene, camera);
   }
 
   _onResize() {
@@ -166,7 +178,7 @@ export class SceneManager {
     const { scene, camera, controls, onUpdate } = this.activeEntry;
     onUpdate?.(dt, this.elapsed);
     controls.update();
-    this.renderer.render(scene, camera);
+    this._renderScene(scene, camera);
 
     this.rafId = requestAnimationFrame(this._animate);
   }

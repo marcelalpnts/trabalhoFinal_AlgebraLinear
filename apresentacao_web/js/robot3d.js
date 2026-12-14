@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { degToRad, PARAMS_REAIS } from './kinematics.js';
 
+export const WORKSPACE_LAYER = 1;
+
 /**
  * Cria um triedro RGB (X vermelho, Y verde, Z azul) para representar referenciais locais.
  */
@@ -52,18 +54,22 @@ export function createRGBTriad(scale = 0.85, thickness = 0.026) {
  */
 export function addStudioLighting(scene) {
   const hemi = new THREE.HemisphereLight(0xdbeafe, 0x0f172a, 0.85);
+  hemi.layers.enable(WORKSPACE_LAYER);
   scene.add(hemi);
 
   const key = new THREE.DirectionalLight(0xffffff, 1.35);
   key.position.set(6, 9, 10);
+  key.layers.enable(WORKSPACE_LAYER);
   scene.add(key);
 
   const rim = new THREE.DirectionalLight(0x38bdf8, 0.65);
   rim.position.set(-7, -3, 6);
+  rim.layers.enable(WORKSPACE_LAYER);
   scene.add(rim);
 
   const fill = new THREE.PointLight(0xc084fc, 0.45, 25);
   fill.position.set(4, 2, -5);
+  fill.layers.enable(WORKSPACE_LAYER);
   scene.add(fill);
 }
 
@@ -95,14 +101,25 @@ export function createWorkspaceEnvironment(options = {}) {
     transparent: true,
     opacity: 0.55,
     side: THREE.DoubleSide,
+    depthWrite: false,
   });
   const backPlane = new THREE.Mesh(new THREE.PlaneGeometry(18, 18), backMat);
   backPlane.position.set(2, 1, -0.11);
   env.add(backPlane);
 
   // Eixos globais X e Y passando pela origem (0, 0, 0)
-  const xLineMat = new THREE.LineBasicMaterial({ color: 0xef4444, transparent: true, opacity: 0.65 });
-  const yLineMat = new THREE.LineBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.65 });
+  const xLineMat = new THREE.LineBasicMaterial({
+    color: 0xef4444,
+    transparent: true,
+    opacity: 0.65,
+    depthWrite: false,
+  });
+  const yLineMat = new THREE.LineBasicMaterial({
+    color: 0x22c55e,
+    transparent: true,
+    opacity: 0.65,
+    depthWrite: false,
+  });
   env.add(
     new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([
@@ -172,8 +189,20 @@ export function createWorkspaceEnvironment(options = {}) {
       }
       const geo = new THREE.BufferGeometry().setFromPoints(pts);
       const mat = dashed
-        ? new THREE.LineDashedMaterial({ color, dashSize: 0.25, gapSize: 0.14, transparent: true, opacity: 0.85 })
-        : new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.85 });
+        ? new THREE.LineDashedMaterial({
+            color,
+            dashSize: 0.25,
+            gapSize: 0.14,
+            transparent: true,
+            opacity: 0.85,
+            depthWrite: false,
+          })
+        : new THREE.LineBasicMaterial({
+            color,
+            transparent: true,
+            opacity: 0.85,
+            depthWrite: false,
+          });
       const line = new THREE.Line(geo, mat);
       if (dashed) line.computeLineDistances();
       return line;
@@ -182,6 +211,9 @@ export function createWorkspaceEnvironment(options = {}) {
     env.add(makeCircle(rMax, 0x38bdf8, true));
     if (rMin > 0) env.add(makeCircle(rMin, 0xf97316, true));
   }
+
+  // O ambiente é uma referência de fundo e não deve cortar o braço no buffer de profundidade.
+  env.traverse((object) => object.layers.set(WORKSPACE_LAYER));
 
   return env;
 }
