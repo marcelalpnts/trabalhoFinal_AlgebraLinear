@@ -13,3 +13,9 @@ docs/Algebra LinearStreinbruch.pdf
 # Arquivos do sistema / editor
 .DS_Store
 Thumbs.db
+
+# Testes e arquivos temporários
+.pytest_cache/
+.coverage
+htmlcov/
+*.tmp
