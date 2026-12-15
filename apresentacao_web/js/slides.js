@@ -551,7 +551,7 @@ function setupSlide8InverseKinematics(sceneManager) {
       valAngles.textContent = `θ₁ = ${ik.theta1.toFixed(1)}°, θ₂ = ${ik.theta2.toFixed(1)}°`;
     }
     if (valJac) {
-      valJac.textContent = `|det(J)| = L₁L₂·|sen(θ₂)| = ${Math.abs(ik.jacobianDet).toFixed(2)}`;
+      valJac.textContent = `det(J) = ${ik.jacobianDet.toFixed(2)} | |det(J)| = ${Math.abs(ik.jacobianDet).toFixed(2)}`;
     }
 
     if (statusEl) {
@@ -559,6 +559,9 @@ function setupSlide8InverseKinematics(sceneManager) {
       if (!ik.inReach) {
         statusEl.classList.add('warn');
         statusEl.textContent = `Fora do anel [1.0, 5.0] → projetado em (${ik.targetReachable[0].toFixed(2)}, ${ik.targetReachable[1].toFixed(2)})`;
+      } else if (!ik.solutionValid) {
+        statusEl.classList.add('warn');
+        statusEl.textContent = `Resíduo da posição acima da tolerância (${ik.positionError.toExponential(2)}).`;
       } else if (ik.singularExact) {
         statusEl.classList.add('warn');
         statusEl.textContent = 'Configuração singular: o efetuador perde uma direção cartesiana instantânea.';
@@ -567,7 +570,9 @@ function setupSlide8InverseKinematics(sceneManager) {
         statusEl.textContent = 'Próximo de singularidade (critério heurístico: |sen(θ₂)| < 0,06).';
       } else {
         statusEl.classList.add('ok');
-        statusEl.textContent = `Alvo alcançado (${branch === 'up' ? 'Cotovelo p/ Cima' : 'Cotovelo p/ Baixo'})`;
+        statusEl.textContent = ik.targetReached
+          ? `Alvo alcançado (${branch === 'up' ? 'Cotovelo p/ Cima' : 'Cotovelo p/ Baixo'})`
+          : 'A solução não reproduziu o alvo dentro da tolerância numérica.';
       }
     }
 

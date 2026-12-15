@@ -8,7 +8,7 @@ O projeto estuda como vetores homogêneos e matrizes de transformação represen
 
 Os comprimentos são `L1=3` e `L2=2`; a base está em `(2, 1)`. Os ângulos articulares são apresentados em graus nas interfaces e convertidos para radianos nas equações trigonométricas. Para vetores coluna, `M_total = M1 @ M2` aplica primeiro `M2` e depois `M1`. A inversa de uma transformação de `SE(2)` é calculada analiticamente como `[Rᵀ, -Rᵀt; 0, 1]`.
 
-A Jacobiana da posição é quadrada `2×2` e tem determinante `L1 L2 sen(θ2)` (ângulos em radianos). Em `θ2=0` ou `π`, seu posto cai para 1. Essa singularidade cinemática não torna singulares as matrizes homogêneas rígidas. A extensão visual 3D da apresentação não implementa um solucionador geral de cinemática espacial.
+A Jacobiana da posição é quadrada `2×2`, implementada em Python e JavaScript, e tem determinante assinado `L1 L2 sen(θ2)` (ângulos em radianos). Em `θ2=0` ou `π`, seu posto cai para 1. A análise terminal compara o determinante numérico e o analítico e relata o posto com tolerância explícita. Essa singularidade cinemática não torna singulares as matrizes homogêneas rígidas. A extensão visual 3D da apresentação não implementa um solucionador geral de cinemática espacial.
 
 O modelo é cinemático e idealizado; não simula forças, torques, gravidade, atrito, deformação nem precisão mecânica. Quando o alvo está fora do espaço de trabalho, a IK o projeta para o ponto mais próximo no anel. No centro do anel interno, onde há múltiplas projeções igualmente próximas, escolhe o eixo `+x` como convenção determinística. Para elos iguais e alvo na base há infinitas soluções; a implementação escolhe `(θ1,θ2)=(0°,180°)` quando não há pose anterior.
 
@@ -88,7 +88,7 @@ python -m unittest discover -s tests -v
 python scripts/gerar_validacao.py
 ```
 
-Os testes cobrem matrizes, determinantes, preservação de norma, transformações de pontos/direções, inversa analítica, composição, reflexão, cinemática direta, casos e projeções de IK, singularidades, valores perto de ±180° e alvos não nulos próximos da base. Com Chrome/Chromium instalado, `make test` também verifica o motor JavaScript e abre a apresentação em um iframe 16:9 para conferir Reveal, KaTeX, IDs, sumário, progresso, visão geral, um canvas WebGL compartilhado, sliders, resets, telemetria, não comutatividade e controles de IK. O script experimental grava os valores efetivamente calculados em `docs/validacao_experimental.csv`.
+Os testes cobrem matrizes, determinantes, preservação de norma, transformações de pontos/direções, inversa analítica, composição, reflexão, cinemática direta, Jacobiana e diferenças finitas, casos e projeções de IK, resíduo da solução, singularidades, valores perto de ±180° e alvos não nulos próximos da base. Com Chrome/Chromium instalado, `make test` também verifica o motor JavaScript e abre a apresentação em um iframe 16:9 para conferir Reveal, KaTeX, IDs, sumário, progresso, visão geral, um canvas WebGL compartilhado, sliders, resets, telemetria, não comutatividade e controles de IK. O script experimental grava os valores efetivamente calculados em `docs/validacao_experimental.csv`.
 
 ## Referências
 

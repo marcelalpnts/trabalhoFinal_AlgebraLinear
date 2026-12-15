@@ -5,6 +5,7 @@
 
 const SE2_TOLERANCE = 1e-9;
 const IK_REACH_TOLERANCE = 1e-9;
+const IK_POSITION_TOLERANCE = 1e-9;
 const ANGLE_BOUNDARY_TOLERANCE = 1e-9;
 
 export const PARAMS_REAIS = Object.freeze({
@@ -151,6 +152,54 @@ export function mat3OrthoError(M) {
   return Math.sqrt(e00 * e00 + e01 * e01 + e10 * e10 + e11 * e11);
 }
 
+/** Jacobiana da posição do efetuador. Ângulos são recebidos em graus. */
+export function calculateJacobian(theta1Deg, theta2Deg, params = PARAMS_REAIS) {
+  const { L1, L2 } = params;
+  if (![theta1Deg, theta2Deg, L1, L2].every(Number.isFinite)) {
+    throw new RangeError('Ângulos e comprimentos devem conter valores finitos.');
+  }
+  if (L1 <= 0 || L2 <= 0) throw new RangeError('Os comprimentos dos segmentos devem ser positivos.');
+
+  const theta1 = degToRad(theta1Deg);
+  const theta12 = degToRad(theta1Deg + theta2Deg);
+  const sin1 = Math.sin(theta1);
+  const cos1 = Math.cos(theta1);
+  const sin12 = Math.sin(theta12);
+  const cos12 = Math.cos(theta12);
+  return [
+    [-L1 * sin1 - L2 * sin12, -L2 * sin12],
+    [L1 * cos1 + L2 * cos12, L2 * cos12],
+  ];
+}
+
+function ikPositionTolerance(targetReachable, L1, L2, tx, ty) {
+  const scale = Math.max(1, L1 + L2, Math.abs(tx), Math.abs(ty), ...targetReachable.map(Math.abs));
+  return IK_POSITION_TOLERANCE * scale;
+}
+
+function ikPositionCheck(theta1, theta2, targetReachable, targetOriginal, inReach, params) {
+  const fk = forwardKinematics(theta1, theta2, 0, params);
+  const positionError = Math.hypot(
+    fk.end2D[0] - targetReachable[0],
+    fk.end2D[1] - targetReachable[1]
+  );
+  const projectionDistance = Math.hypot(
+    targetOriginal[0] - targetReachable[0],
+    targetOriginal[1] - targetReachable[1]
+  );
+  const positionTolerance = ikPositionTolerance(
+    targetReachable, params.L1, params.L2, params.tx, params.ty
+  );
+  const solutionValid = Number.isFinite(positionError) && positionError <= positionTolerance;
+  return {
+    positionError,
+    projectionDistance,
+    positionTolerance,
+    solutionValid,
+    targetReached: inReach && solutionValid && projectionDistance <= positionTolerance,
+  };
+}
+
 export function mat3NormDiff(A, B) {
   let s = 0;
   for (let i = 0; i < 3; i++) {
@@ -231,8 +280,14 @@ export function inverseKinematics(targetX, targetY, branch = 'down', params = PA
   const phi = distOrig === 0 ? 0.0 : Math.atan2(dy, dx);
   const d = Math.max(rMin, Math.min(rMax, distOrig));
   const clampedTarget = [tx + d * Math.cos(phi), ty + d * Math.sin(phi)];
+  if (!clampedTarget.every(Number.isFinite)) {
+    throw new RangeError('A projeção do alvo não é representável como número finito.');
+  }
 
   if (d === 0) {
+    const positionCheck = ikPositionCheck(
+      0, 180, clampedTarget, [targetX, targetY], inReach, params
+    );
     return {
       theta1: 0,
       theta2: 180,
@@ -246,26 +301,30 @@ export function inverseKinematics(targetX, targetY, branch = 'down', params = PA
       jacobianDet: 0,
       nearSingularity: true,
       singularExact: true,
+      ...positionCheck,
     };
   }
 
   const cosT2 = Math.max(-1.0, Math.min(1.0, (d * d - L1 * L1 - L2 * L2) / (2.0 * L1 * L2)));
   const sinT2Abs = Math.sqrt(Math.max(0, (rMax * rMax - d * d) * (d * d - rMin * rMin))) / (2 * L1 * L2);
   const t2Abs = Math.atan2(sinT2Abs, cosT2);
-  const cosPsi = Math.max(-1.0, Math.min(1.0, (L1 * L1 + d * d - L2 * L2) / (2.0 * L1 * d)));
-  const psi = Math.acos(cosPsi);
+  const theta1OffsetDown = Math.atan2(L2 * sinT2Abs, L1 + L2 * cosT2);
+  const theta1OffsetUp = Math.atan2(-L2 * sinT2Abs, L1 + L2 * cosT2);
 
   const solCotoveloCima = {
-    theta1: normalizeDeg(radToDeg(phi + psi)),
+    theta1: normalizeDeg(radToDeg(phi - theta1OffsetUp)),
     theta2: normalizeDeg(radToDeg(-t2Abs)),
   };
   const solCotoveloBaixo = {
-    theta1: normalizeDeg(radToDeg(phi - psi)),
+    theta1: normalizeDeg(radToDeg(phi - theta1OffsetDown)),
     theta2: normalizeDeg(radToDeg(t2Abs)),
   };
   const chosen = branch === 'up' ? solCotoveloCima : solCotoveloBaixo;
   const jacobianDet = L1 * L2 * Math.sin(degToRad(chosen.theta2));
   const nearSingularity = Math.abs(Math.sin(degToRad(chosen.theta2))) < 0.06;
+  const positionCheck = ikPositionCheck(
+    chosen.theta1, chosen.theta2, clampedTarget, [targetX, targetY], inReach, params
+  );
 
   return {
     theta1: chosen.theta1,
@@ -280,5 +339,6 @@ export function inverseKinematics(targetX, targetY, branch = 'down', params = PA
     jacobianDet,
     nearSingularity,
     singularExact: Math.abs(jacobianDet) <= 1e-9,
+    ...positionCheck,
   };
 }

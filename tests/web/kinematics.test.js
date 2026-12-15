@@ -1,5 +1,6 @@
 import {
   PARAMS_REAIS,
+  calculateJacobian,
   forwardKinematics,
   inverseKinematics,
   mat3Det2x2,
@@ -45,6 +46,33 @@ try {
     close(fk.detMtotal, 1);
   });
 
+  test('Jacobiana analítica e determinante com sinal', () => {
+    for (const [theta2, expected] of [[0, 0], [30, 3], [90, 6], [-90, -6], [180, 0]]) {
+      const J = calculateJacobian(45, theta2, { L1: 3, L2: 2 });
+      const determinant = J[0][0] * J[1][1] - J[0][1] * J[1][0];
+      close(determinant, expected, 1e-12);
+      close(determinant, 6 * Math.sin(theta2 * Math.PI / 180), 1e-12);
+    }
+  });
+
+  test('Jacobiana confere com diferenças finitas', () => {
+    const theta1 = 45;
+    const theta2 = 30;
+    const h = 1e-6;
+    const pose = (t1, t2) => forwardKinematics(t1 * 180 / Math.PI, t2 * 180 / Math.PI).end2D;
+    const t1 = theta1 * Math.PI / 180;
+    const t2 = theta2 * Math.PI / 180;
+    const plus1 = pose(t1 + h, t2), minus1 = pose(t1 - h, t2);
+    const plus2 = pose(t1, t2 + h), minus2 = pose(t1, t2 - h);
+    const J = calculateJacobian(theta1, theta2);
+    for (let row = 0; row < 2; row++) {
+      close((plus1[row] - minus1[row]) / (2 * h), J[row][0], 1e-8);
+      close((plus2[row] - minus2[row]) / (2 * h), J[row][1], 1e-8);
+    }
+    throws(() => calculateJacobian(NaN, 0));
+    throws(() => calculateJacobian(0, 0, { L1: 0, L2: 2 }));
+  });
+
   test('transformações homogêneas e inversa analítica', () => {
     const M = mat3Rigid(37, 2, -3);
     const inv = mat3InverseSE2(M);
@@ -70,6 +98,10 @@ try {
       const fk = forwardKinematics(ik.theta1, ik.theta2);
       close(fk.end2D[0], ik.targetReachable[0]);
       close(fk.end2D[1], ik.targetReachable[1]);
+      if (!ik.solutionValid || !ik.targetReached) throw new Error('IK não validou o resíduo de posição.');
+      close(ik.positionError, Math.hypot(
+        fk.end2D[0] - ik.targetReachable[0], fk.end2D[1] - ik.targetReachable[1]
+      ));
       if (branch === 'up' && ik.theta2 >= 0) throw new Error('Ramo up deve ter theta2 negativo.');
       if (branch === 'down' && ik.theta2 <= 0) throw new Error('Ramo down deve ter theta2 positivo.');
     }
@@ -91,6 +123,8 @@ try {
     close(inner.targetReachable[0], 3);
     close(inner.targetReachable[1], 1);
     if (outer.inReach || inner.inReach) throw new Error('Alvo fora do alcance foi marcado como alcançável.');
+    if (outer.targetReached || inner.targetReached) throw new Error('Projeção foi confundida com alcance do alvo original.');
+    close(outer.projectionDistance, 1);
   });
 
   test('alvo muito próximo da base mantém direção na projeção', () => {

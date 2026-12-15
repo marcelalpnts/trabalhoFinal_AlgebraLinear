@@ -4,7 +4,13 @@ import sys
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
-from braco_robotico_2d import SegmentoBraco, calcular_cinematica_direta, calcular_cinematica_inversa, criar_matriz_inversa_se2
+from braco_robotico_2d import (
+    SegmentoBraco,
+    calcular_cinematica_direta,
+    calcular_cinematica_inversa,
+    calcular_jacobiana,
+    criar_matriz_inversa_se2,
+)
 
 L1, L2, BASE = 3.0, 2.0, (2.0, 1.0)
 CENARIOS = [
@@ -31,6 +37,9 @@ def main():
         distance_outside = float(np.linalg.norm(np.array([x,y])-target, ord=2))
         theta2 = np.deg2rad(result.angulo_2_graus)
         det_j = float(L1*L2*np.sin(theta2))
+        jacobiana = calcular_jacobiana(result.angulo_1_graus, result.angulo_2_graus, L1, L2)
+        det_j_numerico = float(np.linalg.det(jacobiana))
+        residuo_det_j = abs(det_j_numerico - det_j)
         exact_singular = abs(det_j) <= 1e-9
         for st in states:
             R=st.matriz_acumulada[:2,:2]
@@ -48,13 +57,20 @@ def main():
             "ramo":"cotovelo_para_cima" if result.angulo_2_graus < 0 else "cotovelo_para_baixo",
             "posicao_efetuador_x":endpoint[0],"posicao_efetuador_y":endpoint[1],
             "erro_ik_projetado_norma2":fk_error,"distancia_alvo_original_projecao":distance_outside,
-            "det_jacobiana":det_j,"singular_exata":exact_singular,
-            "resultado":"APROVADO" if fk_error <= 1e-9 else "REPROVADO",
+            "erro_posicao_ik":result.erro_posicao,
+            "distancia_projecao_ik":result.distancia_projecao,
+            "tolerancia_posicao_ik":result.tolerancia_posicao,
+            "solucao_ik_valida":result.solucao_valida,
+            "det_jacobiana_analitico":det_j,"det_jacobiana_numerico":det_j_numerico,
+            "residuo_determinante_jacobiana":residuo_det_j,
+            "singular_exata":exact_singular,
+            "resultado":"APROVADO" if result.solucao_valida and residuo_det_j <= 1e-12 else "REPROVADO",
         })
     with open("docs/validacao_experimental.csv", "w", newline="", encoding="utf-8") as f:
         writer=csv.DictWriter(f,fieldnames=rows[0].keys(),lineterminator="\n"); writer.writeheader(); writer.writerows(rows)
     print(f"cenarios={len(rows)} aprovados={sum(r['resultado']=='APROVADO' for r in rows)}")
     print(f"max ||R^T R-I||_F={max_ortho:.3e}; max ||MM^-1-I||_F={max_inv:.3e}; max |det(M)-1|={max_det:.3e}; max |delta L|={max_length:.3e}")
+    print(f"max residuo det(J) numérico-analítico={max(float(row['residuo_determinante_jacobiana']) for row in rows):.3e}; maior erro IK={max(float(row['erro_posicao_ik']) for row in rows):.3e}")
     print("CSV: docs/validacao_experimental.csv")
 
 if __name__ == "__main__": main()

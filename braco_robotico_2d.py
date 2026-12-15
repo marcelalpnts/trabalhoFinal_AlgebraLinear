@@ -32,6 +32,43 @@ from matplotlib.widgets import Slider
 TOLERANCIA_SE2 = 1e-9
 TOLERANCIA_ALCANCE_IK = 1e-9
 TOLERANCIA_ANGULAR_LIMITE = 1e-9
+TOLERANCIA_POSICAO_IK_RELATIVA = 1e-9
+TOLERANCIA_RANK_RELATIVA_JACOBIANA = 1e-10
+LIMIAR_PROXIMIDADE_SINGULARIDADE = 0.06
+
+
+def _escalar_finito(valor: float, nome: str) -> float:
+    """Converte uma entrada escalar real e finita para float."""
+    try:
+        bruto = np.asarray(valor)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"'{nome}' deve ser um escalar real finito.") from exc
+    if bruto.shape != () or np.iscomplexobj(bruto) or not np.issubdtype(bruto.dtype, np.number):
+        raise ValueError(f"'{nome}' deve ser um escalar real finito.")
+    resultado = float(bruto)
+    if not np.isfinite(resultado):
+        raise ValueError(f"'{nome}' deve ser um escalar real finito.")
+    return resultado
+
+
+def _array_real_finita(valor, nome: str) -> np.ndarray:
+    """Converte dados numéricos reais para float e rejeita valores não finitos."""
+    try:
+        bruto = np.asarray(valor)
+        if np.iscomplexobj(bruto) or not np.issubdtype(bruto.dtype, np.number):
+            raise ValueError
+        resultado = np.asarray(bruto, dtype=float)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"'{nome}' deve conter valores numéricos reais.") from exc
+    if not np.all(np.isfinite(resultado)):
+        raise ValueError(f"'{nome}' deve conter apenas valores finitos.")
+    return resultado
+
+
+def _validar_resultado_finito(resultado: np.ndarray, nome: str) -> np.ndarray:
+    if not np.all(np.isfinite(resultado)):
+        raise ValueError(f"O resultado de '{nome}' não é representável como float finito.")
+    return resultado
 
 
 def criar_ponto_homogeneo(x: float, y: float) -> np.ndarray:
@@ -51,6 +88,8 @@ def criar_ponto_homogeneo(x: float, y: float) -> np.ndarray:
     Com w = 1, rotações e translações tornam-se multiplicações por matrizes 3x3,
     permitindo compor cadeias articuladas por produto matricial.
     """
+    x = _escalar_finito(x, "x")
+    y = _escalar_finito(y, "y")
     return np.array([[x], [y], [1.0]], dtype=float)
 
 
@@ -58,16 +97,22 @@ def extrair_coordenadas_2d(ponto_homogeneo: np.ndarray) -> tuple[float, float]:
     """
     Converte um vetor coluna homogêneo [x_h, y_h, w]^T de volta para R^2.
     """
-    vetor = np.asarray(ponto_homogeneo, dtype=float)
+    vetor = _array_real_finita(ponto_homogeneo, "ponto homogêneo")
     if vetor.shape == (3,):
         vetor = vetor.reshape(3, 1)
     elif vetor.shape != (3, 1):
         raise ValueError(f"Esperado vetor de forma (3, 1) ou (3,), recebido {vetor.shape}.")
 
     w = float(vetor[2, 0])
-    if np.isclose(w, 0.0):
+    if w == 0.0:
+        if vetor[0, 0] == 0.0 and vetor[1, 0] == 0.0:
+            raise ValueError("O vetor homogêneo nulo não representa um ponto cartesiano.")
         raise ValueError("A coordenada homogênea w=0 representa direção, não um ponto.")
-    return float(vetor[0, 0] / w), float(vetor[1, 0] / w)
+    with np.errstate(over="ignore", divide="ignore", invalid="ignore"):
+        coordenadas = vetor[:2, 0] / w
+    if not np.all(np.isfinite(coordenadas)):
+        raise ValueError("A normalização homogênea não é representável como float finito.")
+    return float(coordenadas[0]), float(coordenadas[1])
 
 
 def criar_matriz_rotacao(angulo_graus: float) -> np.ndarray:
@@ -78,6 +123,7 @@ def criar_matriz_rotacao(angulo_graus: float) -> np.ndarray:
         R(theta) = | sen(theta)   cos(theta)   0 |
                    |     0            0        1 |
     """
+    angulo_graus = _escalar_finito(angulo_graus, "ângulo em graus")
     theta = np.deg2rad(angulo_graus)
     c = float(np.cos(theta))
     s = float(np.sin(theta))
@@ -96,6 +142,8 @@ def criar_matriz_translacao(tx: float, ty: float) -> np.ndarray:
         T(tx, ty) = | 0   1   ty |
                     | 0   0    1 |
     """
+    tx = _escalar_finito(tx, "tx")
+    ty = _escalar_finito(ty, "ty")
     return np.array([
         [1.0, 0.0, tx],
         [0.0, 1.0, ty],
@@ -144,12 +192,9 @@ def criar_matriz_inversa_se2(matriz: np.ndarray) -> np.ndarray:
     Em cadeias compostas M_total = M_1 @ M_2, vale a regra da ordem reversa:
         (M_1 @ M_2)^-1 = M_2^-1 @ M_1^-1
     """
-    m = np.asarray(matriz, dtype=float)
+    m = _array_real_finita(matriz, "matriz em SE(2)")
     if m.shape != (3, 3):
         raise ValueError(f"Esperada matriz 3x3 em SE(2); recebido {m.shape}.")
-    if not np.all(np.isfinite(m)):
-        raise ValueError("A matriz em SE(2) deve conter apenas valores finitos.")
-
     # Entradas são convertidas para float64; 1e-9 tolera apenas o erro acumulado
     # esperado nas composições trigonométricas deste modelo.
     tolerancia = TOLERANCIA_SE2
@@ -174,7 +219,17 @@ def criar_matriz_inversa_se2(matriz: np.ndarray) -> np.ndarray:
 
 def aplicar_transformacao(matriz: np.ndarray, pontos_homogeneos: np.ndarray) -> np.ndarray:
     """Aplica uma matriz 3x3 a um vetor (3x1) ou matriz de pontos (3xN)."""
-    return matriz @ pontos_homogeneos
+    matriz = _array_real_finita(matriz, "matriz de transformação")
+    pontos = _array_real_finita(pontos_homogeneos, "pontos homogêneos")
+    if matriz.shape != (3, 3):
+        raise ValueError(f"Esperada matriz de transformação 3x3; recebido {matriz.shape}.")
+    if pontos.shape == (3,):
+        pontos = pontos.reshape(3, 1)
+    if pontos.ndim != 2 or pontos.shape[0] != 3 or pontos.shape[1] == 0:
+        raise ValueError("Os pontos homogêneos devem ter forma (3,), (3, 1) ou (3, N), com N ≥ 1.")
+    with np.errstate(over="ignore", invalid="ignore"):
+        resultado = matriz @ pontos
+    return _validar_resultado_finito(resultado, "aplicação da transformação")
 
 
 def calcular_comprimento_segmento(base: np.ndarray, ponta: np.ndarray) -> float:
@@ -219,6 +274,11 @@ class ResultadoCinematicaInversa:
     alvo_alcancavel: tuple[float, float]
     dentro_alcance: bool
     distancia_base: float
+    distancia_projecao: float
+    erro_posicao: float
+    tolerancia_posicao: float
+    solucao_valida: bool
+    alvo_alcancado: bool
 
 
 def calcular_cinematica_direta(
@@ -246,33 +306,37 @@ def calcular_cinematica_direta(
       para o elo filho. Como o produto matricial não é comutativo (M_1 @ M_2 != M_2 @ M_1),
       a ordem mantém a Junta 2 acoplada exatamente na ponta do 1º segmento.
     """
-    if not segmentos:
+    if not isinstance(segmentos, (list, tuple)) or not segmentos:
         raise ValueError("A cadeia cinemática deve possuir ao menos um segmento.")
-    if not np.all(np.isfinite([tx_base, ty_base])):
-        raise ValueError("A posição da base deve conter valores finitos.")
+    tx_base = _escalar_finito(tx_base, "tx_base")
+    ty_base = _escalar_finito(ty_base, "ty_base")
 
     estados: list[EstadoSegmento] = []
     matriz_acumulada = np.eye(3, dtype=float)
     offset_x, offset_y = tx_base, ty_base
 
     for seg in segmentos:
-        if not np.isfinite(seg.comprimento) or not np.isfinite(seg.angulo_graus):
-            raise ValueError(f"Comprimento e ângulo de '{seg.nome}' devem ser finitos.")
-        if seg.comprimento <= 0.0:
+        if not isinstance(seg, SegmentoBraco):
+            raise ValueError("Cada elemento da cadeia deve ser um SegmentoBraco.")
+        comprimento = _escalar_finito(seg.comprimento, f"comprimento de '{seg.nome}'")
+        angulo_graus = _escalar_finito(seg.angulo_graus, f"ângulo de '{seg.nome}'")
+        if comprimento <= 0.0:
             raise ValueError(
-                f"O comprimento de '{seg.nome}' deve ser positivo; recebido {seg.comprimento}."
+                f"O comprimento de '{seg.nome}' deve ser positivo; recebido {comprimento}."
             )
 
         matriz_local, matriz_r, matriz_t = criar_matriz_transformacao(
-            angulo_graus=seg.angulo_graus,
+            angulo_graus=angulo_graus,
             tx=offset_x,
             ty=offset_y,
         )
         # Multiplicação sequencial à direita: encadeia {0} <- {1} <- {2}.
-        matriz_acumulada = matriz_acumulada @ matriz_local
+        with np.errstate(over="ignore", invalid="ignore"):
+            matriz_acumulada = matriz_acumulada @ matriz_local
+        _validar_resultado_finito(matriz_acumulada, "cinemática direta")
 
         base_local = criar_ponto_homogeneo(0.0, 0.0)
-        ponta_local = criar_ponto_homogeneo(seg.comprimento, 0.0)
+        ponta_local = criar_ponto_homogeneo(comprimento, 0.0)
         pontos_locais = np.hstack([base_local, ponta_local])
 
         pontos_globais = aplicar_transformacao(matriz_acumulada, pontos_locais)
@@ -292,7 +356,7 @@ def calcular_cinematica_direta(
         )
 
         # Próximo segmento nasce acoplado na extremidade (L_i, 0) do segmento atual.
-        offset_x, offset_y = seg.comprimento, 0.0
+        offset_x, offset_y = comprimento, 0.0
 
     return estados
 
@@ -308,6 +372,90 @@ def _normalizar_angulo_graus(angulo: float) -> float:
 def _distancia_angular(a: float, b: float) -> float:
     """Menor distância angular em graus entre dois ângulos no círculo."""
     return abs(_normalizar_angulo_graus(a - b))
+
+
+def calcular_jacobiana(
+    theta1_graus: float,
+    theta2_graus: float,
+    comprimento_1: float,
+    comprimento_2: float,
+) -> np.ndarray:
+    """Calcula a Jacobiana 2×2 da posição do efetuador planar.
+
+    Para q=(θ1, θ2), a cinemática direta é
+    x=tx+L1 cos(θ1)+L2 cos(θ1+θ2) e
+    y=ty+L1 sen(θ1)+L2 sen(θ1+θ2). Derivando x e y em relação a cada
+    ângulo obtêm-se as quatro entradas devolvidas abaixo. Os ângulos são
+    recebidos em graus para manter a convenção da API, convertidos internamente
+    para radianos. Assim, J relaciona velocidades articulares em rad/s à
+    velocidade cartesiana do efetuador em unidades/s.
+
+    O determinante analítico é L1·L2·sen(θ2), com θ2 em radianos. A função
+    devolve a matriz; a verificação numérica do determinante e do posto é feita
+    pela análise apresentada no terminal.
+    """
+    theta1_graus = _escalar_finito(theta1_graus, "theta1_graus")
+    theta2_graus = _escalar_finito(theta2_graus, "theta2_graus")
+    comprimento_1 = _escalar_finito(comprimento_1, "comprimento_1")
+    comprimento_2 = _escalar_finito(comprimento_2, "comprimento_2")
+    if comprimento_1 <= 0.0 or comprimento_2 <= 0.0:
+        raise ValueError("Os comprimentos dos segmentos devem ser positivos.")
+
+    theta1, theta2 = np.deg2rad([theta1_graus, theta2_graus])
+    theta12 = theta1 + theta2
+    seno1, cosseno1 = np.sin(theta1), np.cos(theta1)
+    seno12, cosseno12 = np.sin(theta12), np.cos(theta12)
+    jacobiana = np.array([
+        [-comprimento_1 * seno1 - comprimento_2 * seno12, -comprimento_2 * seno12],
+        [comprimento_1 * cosseno1 + comprimento_2 * cosseno12, comprimento_2 * cosseno12],
+    ], dtype=float)
+    return _validar_resultado_finito(jacobiana, "cálculo da Jacobiana")
+
+
+def _medir_residuo_ik(
+    theta1_graus: float,
+    theta2_graus: float,
+    comprimento_1: float,
+    comprimento_2: float,
+    tx_base: float,
+    ty_base: float,
+    alvo_alcancavel: tuple[float, float],
+    alvo_original: tuple[float, float],
+    dentro_alcance: bool,
+) -> dict[str, float | bool]:
+    """Confere a IK por cinemática direta e separa resíduo de projeção."""
+    estados = calcular_cinematica_direta(
+        [
+            SegmentoBraco(comprimento_1, theta1_graus, "Segmento 1"),
+            SegmentoBraco(comprimento_2, theta2_graus, "Segmento 2"),
+        ],
+        tx_base,
+        ty_base,
+    )
+    posicao_calculada = np.asarray(extrair_coordenadas_2d(estados[-1].ponta_global))
+    posicao_esperada = np.asarray(alvo_alcancavel)
+    erro_posicao = float(np.linalg.norm(posicao_calculada - posicao_esperada, ord=2))
+    distancia_projecao = float(
+        np.linalg.norm(np.asarray(alvo_original) - posicao_esperada, ord=2)
+    )
+    escala = max(
+        1.0,
+        comprimento_1 + comprimento_2,
+        *(abs(valor) for valor in (*alvo_original, *alvo_alcancavel, tx_base, ty_base)),
+    )
+    tolerancia_posicao = TOLERANCIA_POSICAO_IK_RELATIVA * escala
+    solucao_valida = erro_posicao <= tolerancia_posicao
+    return {
+        "distancia_projecao": distancia_projecao,
+        "erro_posicao": erro_posicao,
+        "tolerancia_posicao": tolerancia_posicao,
+        "solucao_valida": solucao_valida,
+        "alvo_alcancado": bool(
+            dentro_alcance
+            and solucao_valida
+            and distancia_projecao <= tolerancia_posicao
+        ),
+    }
 
 
 def calcular_cinematica_inversa(
@@ -339,25 +487,26 @@ def calcular_cinematica_inversa(
        Existem duas soluções simétricas: +theta_2_abs e -theta_2_abs.
 
     2) Ângulo da base (theta_1):
-       Pela Lei dos Cossenos para o ângulo interno psi adjacente à base (entre L_1 e d):
-           L_2^2 = L_1^2 + d^2 - 2 * L_1 * d * cos(psi)
-           cos(psi) = (L_1^2 + d^2 - L_2^2) / (2 * L_1 * d)
-       Combinando com phi = atan2(dy, dx):
-           - Ramo theta_2 >= 0: theta_1 = phi - psi
-           - Ramo theta_2 <  0: theta_1 = phi + psi
+       O ângulo de desvio entre o vetor-alvo e o primeiro elo é obtido de forma
+       estável por atan2(L_2 sen(theta_2), L_1 + L_2 cos(theta_2)). Então
+       theta_1 = phi - desvio, com phi = atan2(dy, dx). Para o ramo de cotovelo
+       acima, theta_2 é negativo e a mesma expressão produz o desvio assinado.
 
     Entre os dois ramos válidos, escolhe-se o mais próximo da configuração articular
     atual para evitar inversões bruscas de cotovelo durante cliques contínuos.
     """
-    valores = (alvo_x, alvo_y, comprimento_1, comprimento_2, tx_base, ty_base)
-    if not np.all(np.isfinite(valores)):
-        raise ValueError("Alvo, base e comprimentos devem conter valores finitos.")
+    alvo_x = _escalar_finito(alvo_x, "alvo_x")
+    alvo_y = _escalar_finito(alvo_y, "alvo_y")
+    comprimento_1 = _escalar_finito(comprimento_1, "comprimento_1")
+    comprimento_2 = _escalar_finito(comprimento_2, "comprimento_2")
+    tx_base = _escalar_finito(tx_base, "tx_base")
+    ty_base = _escalar_finito(ty_base, "ty_base")
     if comprimento_1 <= 0.0 or comprimento_2 <= 0.0:
         raise ValueError("Os comprimentos dos segmentos devem ser positivos.")
-    if angulo_1_atual_graus is not None and not np.isfinite(angulo_1_atual_graus):
-        raise ValueError("O ângulo atual da primeira junta deve ser finito.")
-    if angulo_2_atual_graus is not None and not np.isfinite(angulo_2_atual_graus):
-        raise ValueError("O ângulo atual da segunda junta deve ser finito.")
+    if angulo_1_atual_graus is not None:
+        angulo_1_atual_graus = _escalar_finito(angulo_1_atual_graus, "angulo_1_atual_graus")
+    if angulo_2_atual_graus is not None:
+        angulo_2_atual_graus = _escalar_finito(angulo_2_atual_graus, "angulo_2_atual_graus")
 
     dx = alvo_x - tx_base
     dy = alvo_y - ty_base
@@ -381,10 +530,16 @@ def calcular_cinematica_inversa(
         tx_base + d * float(np.cos(phi)),
         ty_base + d * float(np.sin(phi)),
     )
+    if not np.all(np.isfinite(alvo_alcancavel)):
+        raise ValueError("A projeção do alvo não é representável como float finito.")
 
     # Caso degenerado: L_1 == L_2 e alvo exatamente sobre a base (d == 0).
     if d == 0.0:
         theta1_deg = _normalizar_angulo_graus(float(np.rad2deg(phi)))
+        validacao = _medir_residuo_ik(
+            theta1_deg, 180.0, comprimento_1, comprimento_2, tx_base, ty_base,
+            alvo_alcancavel, (alvo_x, alvo_y), dentro_alcance,
+        )
         return ResultadoCinematicaInversa(
             angulo_1_graus=theta1_deg,
             angulo_2_graus=180.0,
@@ -392,6 +547,7 @@ def calcular_cinematica_inversa(
             alvo_alcancavel=alvo_alcancavel,
             dentro_alcance=dentro_alcance,
             distancia_base=distancia_original,
+            **validacao,
         )
 
     cos_theta2 = np.clip(
@@ -406,20 +562,21 @@ def calcular_cinematica_inversa(
     ) / (2.0 * comprimento_1 * comprimento_2)
     theta2_abs = float(np.arctan2(seno_theta2_abs, cos_theta2))
 
-    cos_psi = np.clip(
-        (comprimento_1**2 + d**2 - comprimento_2**2) / (2.0 * comprimento_1 * d),
-        -1.0,
-        1.0,
+    denominador_theta1 = comprimento_1 + comprimento_2 * cos_theta2
+    seno_theta2 = seno_theta2_abs
+    delta_theta1_baixo = float(
+        np.arctan2(comprimento_2 * seno_theta2, denominador_theta1)
     )
-    psi = float(np.arccos(cos_psi))
-
+    delta_theta1_cima = float(
+        np.arctan2(-comprimento_2 * seno_theta2, denominador_theta1)
+    )
     solucoes = [
         (
-            _normalizar_angulo_graus(float(np.rad2deg(phi - psi))),
+            _normalizar_angulo_graus(float(np.rad2deg(phi - delta_theta1_baixo))),
             _normalizar_angulo_graus(float(np.rad2deg(theta2_abs))),
         ),
         (
-            _normalizar_angulo_graus(float(np.rad2deg(phi + psi))),
+            _normalizar_angulo_graus(float(np.rad2deg(phi - delta_theta1_cima))),
             _normalizar_angulo_graus(float(np.rad2deg(-theta2_abs))),
         ),
     ]
@@ -435,6 +592,12 @@ def calcular_cinematica_inversa(
     else:
         theta1_escolhido, theta2_escolhido = solucoes[0]
 
+    validacao = _medir_residuo_ik(
+        theta1_escolhido, theta2_escolhido,
+        comprimento_1, comprimento_2, tx_base, ty_base,
+        alvo_alcancavel, (alvo_x, alvo_y), dentro_alcance,
+    )
+
     return ResultadoCinematicaInversa(
         angulo_1_graus=theta1_escolhido,
         angulo_2_graus=theta2_escolhido,
@@ -442,6 +605,7 @@ def calcular_cinematica_inversa(
         alvo_alcancavel=alvo_alcancavel,
         dentro_alcance=dentro_alcance,
         distancia_base=distancia_original,
+        **validacao,
     )
 
 
@@ -451,14 +615,19 @@ def verificar_rigidez(
     """
     Verifica a rigidez (isometria em SE(2)) de cada segmento após Cinemática Direta.
 
-    Checa para cada elo:
-        a) det(matriz_acumulada) == 1 (preservação de área e orientação)
-        b) comprimento medido com calcular_comprimento_segmento vs esperado (L_i)
-        c) erro de ortogonalidade ||Q^T Q - I|| do bloco linear Q = M[:2, :2]
+    Checa para cada elo det(M)=1, preservação de comprimento com norma euclidiana
+    ||ponta-base||_2, ortogonalidade com norma de Frobenius
+    ||Q^T Q-I||_F e resíduo da inversa ||M M^-1-I||_F. As tolerâncias são
+    absolutas de 1e-9 para determinante, ortogonalidade e inversa. Para
+    comprimentos, usa-se 1e-9·max(1, |L_i|), com a mesma escala numérica.
 
     Retorna (erro_max_det, erro_max_comp, erro_max_ort, tudo_ok).
     """
+    if not isinstance(estados, (list, tuple)) or not estados:
+        raise ValueError("A verificação de rigidez exige ao menos um estado de segmento.")
+
     identidade_2 = np.eye(2, dtype=float)
+    identidade_3 = np.eye(3, dtype=float)
     erro_max_det = 0.0
     erro_max_comp = 0.0
     erro_max_ort = 0.0
@@ -466,16 +635,23 @@ def verificar_rigidez(
 
     print("\n7) Verificação de rigidez (transformação isométrica em SE(2)):")
     for estado in estados:
-        det_m = float(np.linalg.det(estado.matriz_acumulada))
+        matriz = _array_real_finita(estado.matriz_acumulada, "matriz acumulada")
+        if matriz.shape != (3, 3):
+            raise ValueError("Cada matriz acumulada deve ter dimensão 3x3.")
+        det_m = float(np.linalg.det(matriz))
         comp_medido = calcular_comprimento_segmento(estado.base_global, estado.ponta_global)
         comp_esperado = float(estado.segmento.comprimento)
-        bloco_q = estado.matriz_acumulada[:2, :2]
-        erro_ort = float(np.linalg.norm(bloco_q.T @ bloco_q - identidade_2))
+        bloco_q = matriz[:2, :2]
+        erro_ort = float(np.linalg.norm(bloco_q.T @ bloco_q - identidade_2, ord="fro"))
+        inversa = criar_matriz_inversa_se2(matriz)
+        erro_inv = float(np.linalg.norm(matriz @ inversa - identidade_3, ord="fro"))
+        tolerancia_comp = TOLERANCIA_SE2 * max(1.0, abs(comp_esperado))
 
-        det_ok = bool(np.isclose(det_m, 1.0))
-        comp_ok = bool(np.isclose(comp_medido, comp_esperado))
-        ort_ok = bool(np.isclose(erro_ort, 0.0))
-        seg_ok = det_ok and comp_ok and ort_ok
+        det_ok = abs(det_m - 1.0) <= TOLERANCIA_SE2
+        comp_ok = abs(comp_medido - comp_esperado) <= tolerancia_comp
+        ort_ok = erro_ort <= TOLERANCIA_SE2
+        inv_ok = erro_inv <= TOLERANCIA_SE2
+        seg_ok = det_ok and comp_ok and ort_ok and inv_ok
         status_seg = "OK" if seg_ok else "FALHOU"
 
         erro_max_det = max(erro_max_det, abs(det_m - 1.0))
@@ -485,11 +661,44 @@ def verificar_rigidez(
 
         print(
             f"   - {estado.segmento.nome}: det(M_acum) = {det_m:.4f} (esperado 1.0000) | "
-            f"comprimento = {comp_medido:.4f} (esperado {comp_esperado:.4f}) | "
-            f"||Q^T Q - I|| = {erro_ort:.2e} -> {status_seg}"
+            f"||Δp||₂ = {comp_medido:.4f} (esperado {comp_esperado:.4f}) | "
+            f"||Q^T Q-I||_F = {erro_ort:.2e} | "
+            f"||M M^-1-I||_F = {erro_inv:.2e} -> {status_seg}"
         )
 
     return erro_max_det, erro_max_comp, erro_max_ort, tudo_ok
+
+
+def exibir_analise_jacobiana(theta1_graus: float, theta2_graus: float, l1: float, l2: float) -> None:
+    """Exibe determinante, posto e classificação diferencial da configuração atual."""
+    jacobiana = calcular_jacobiana(theta1_graus, theta2_graus, l1, l2)
+    det_numerico = float(np.linalg.det(jacobiana))
+    theta2_rad = float(np.deg2rad(theta2_graus))
+    det_analitico = float(l1 * l2 * np.sin(theta2_rad))
+    residuo_det = abs(det_numerico - det_analitico)
+    tolerancia_posto = TOLERANCIA_RANK_RELATIVA_JACOBIANA * max(l1, l2)
+    posto = int(np.linalg.matrix_rank(jacobiana, tol=tolerancia_posto))
+    razao_singularidade = abs(float(np.sin(theta2_rad)))
+
+    if posto == 1:
+        classificacao = "Singular (posto 1)"
+    elif posto == 2 and razao_singularidade < LIMIAR_PROXIMIDADE_SINGULARIDADE:
+        classificacao = "Próxima de singularidade (alerta heurístico)"
+    else:
+        classificacao = "Regular (posto 2)"
+
+    print("\n8) Análise diferencial — Matriz Jacobiana:")
+    print("   J = ∂(x,y)/∂(θ1,θ2), com ângulos articulares em radianos:")
+    print(jacobiana)
+    print(f"   det(J) numérico = {det_numerico:.12g}")
+    print(f"   det(J) analítico = L1·L2·sen(θ2) = {det_analitico:.12g}")
+    print(f"   |det numérico - det analítico| = {residuo_det:.3e}")
+    print(f"   |det(J)| = {abs(det_numerico):.12g} (módulo do determinante com sinal acima)")
+    print(
+        f"   posto numérico = {posto} (tol absoluta={tolerancia_posto:.3e}; "
+        f"limiar relativo={TOLERANCIA_RANK_RELATIVA_JACOBIANA:.1e})"
+    )
+    print(f"   classificação = {classificacao}")
 
 
 def exibir_demonstracao_matriz_inversa(
@@ -569,6 +778,12 @@ def exibir_demonstracao_matriz_inversa(
         f"|ΔL|_max = {erro_max_comp:.2e} | "
         f"||Q^T Q - I||_max = {erro_max_ort:.2e} | "
         f"Rigidez = {status_rigidez}"
+    )
+    exibir_analise_jacobiana(
+        seg1.segmento.angulo_graus,
+        seg2.segmento.angulo_graus,
+        seg1.segmento.comprimento,
+        seg2.segmento.comprimento,
     )
     print("=" * 74)
 
@@ -960,7 +1175,7 @@ class SimuladorBraco2D:
         ax_alc, ay_alc = resultado_ik.alvo_alcancavel
         self.marcador_alvo_clique.set_data([ax_orig], [ay_orig])
 
-        if resultado_ik.dentro_alcance:
+        if resultado_ik.alvo_alcancado:
             self.marcador_alvo_projetado.set_data([], [])
             self.linha_projecao_alvo.set_data([], [])
             self._mensagem_status = (
@@ -968,13 +1183,23 @@ class SimuladorBraco2D:
                 f"com θ1={resultado_ik.angulo_1_graus:.1f}°, θ2={resultado_ik.angulo_2_graus:.1f}°"
             )
             self._cor_status = "#1b7837"
-        else:
+        elif not resultado_ik.dentro_alcance:
             self.marcador_alvo_projetado.set_data([ax_alc], [ay_alc])
             self.linha_projecao_alvo.set_data([ax_orig, ax_alc], [ay_orig, ay_alc])
             self._mensagem_status = (
                 f"Alvo ({ax_orig:.2f}, {ay_orig:.2f}) fora do anel "
                 f"[{self.alcance_min:.1f}, {self.alcance_max:.1f}] "
-                f"(d={resultado_ik.distancia_base:.2f}) -> projetado em ({ax_alc:.2f}, {ay_alc:.2f})"
+                f"(d={resultado_ik.distancia_base:.2f}) -> projetado em ({ax_alc:.2f}, {ay_alc:.2f}); "
+                f"resíduo FK={resultado_ik.erro_posicao:.2e}"
+            )
+            self._cor_status = "#b35806"
+        else:
+            self.marcador_alvo_projetado.set_data([], [])
+            self.linha_projecao_alvo.set_data([], [])
+            self._mensagem_status = (
+                f"Alvo dentro do alcance, mas a verificação por cinemática direta falhou: "
+                f"erro={resultado_ik.erro_posicao:.2e} > tolerância="
+                f"{resultado_ik.tolerancia_posicao:.2e}"
             )
             self._cor_status = "#b35806"
 
