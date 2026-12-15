@@ -19,6 +19,7 @@ no grupo euclidiano especial SE(2), reunindo os pilares de Álgebra Linear aplic
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TypedDict
 
 import numpy as np
 import matplotlib.pyplot as plt
@@ -281,6 +282,14 @@ class ResultadoCinematicaInversa:
     alvo_alcancado: bool
 
 
+class _ResultadoResiduoIK(TypedDict):
+    distancia_projecao: float
+    erro_posicao: float
+    tolerancia_posicao: float
+    solucao_valida: bool
+    alvo_alcancado: bool
+
+
 def calcular_cinematica_direta(
     segmentos: list[SegmentoBraco],
     tx_base: float = 0.0,
@@ -422,7 +431,7 @@ def _medir_residuo_ik(
     alvo_alcancavel: tuple[float, float],
     alvo_original: tuple[float, float],
     dentro_alcance: bool,
-) -> dict[str, float | bool]:
+) -> _ResultadoResiduoIK:
     """Confere a IK por cinemática direta e separa resíduo de projeção."""
     estados = calcular_cinematica_direta(
         [
